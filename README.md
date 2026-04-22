@@ -1,36 +1,108 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bao Le Portfolio
 
-## Getting Started
+Portfolio cá nhân được xây dựng bằng Next.js, React, TypeScript và Tailwind CSS.
 
-First, run the development server:
+## Mục Tiêu Dự Án
+
+- Giới thiệu thông tin cá nhân, kỹ năng và kinh nghiệm dự án.
+- Trình bày portfolio theo phong cách hiện đại, tối giản, responsive.
+- Hỗ trợ chuyển đổi Dark/Light theme và lưu trạng thái theme trên trình duyệt.
+
+## Tính Năng Chính
+
+- Header cố định ở đầu trang khi scroll.
+- Chuyển đổi theme Dark/Light từ nút ở header.
+- Hero section giới thiệu nhanh về bản thân.
+- About section hiển thị ảnh đại diện, học vấn và năng lực.
+- Projects section gồm các project card, hỗ trợ nút GitHub và Demo theo dữ liệu.
+- Skills section hiển thị nhóm kỹ năng và chứng chỉ.
+- Contact section với email, số điện thoại và liên kết mạng xã hội.
+- Responsive tốt cho desktop và mobile.
+
+## Công Nghệ Sử Dụng
+
+- Next.js 16
+- React 19
+- TypeScript
+- Tailwind CSS 4
+- ESLint
+
+## Cấu Trúc Thư Mục Chính
+
+```text
+app/
+	layout.tsx
+	page.tsx
+	globals.css
+
+components/
+	IconButton.tsx
+	Pill.tsx
+	ProjectCard.tsx
+	SectionHeading.tsx
+
+sections/
+	Header.tsx
+	Hero.tsx
+	About.tsx
+	Projects.tsx
+	Skills.tsx
+	Contact.tsx
+
+public/
+	assets/
+		avatar.jpg
+```
+
+## Cài Đặt Và Chạy Dự Án
+
+1. Cài dependency
+
+```bash
+npm install
+```
+
+2. Chạy môi trường development
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+3. Mở trình duyệt tại địa chỉ
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```text
+http://localhost:3000
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Build Production
 
-## Learn More
+```bash
+npm run build
+npm run start
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Tùy Chỉnh Nhanh Nội Dung
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Sửa nội dung trang chính tại các file trong thư mục sections.
+- Sửa danh sách project tại sections/Projects.tsx.
+- Sửa kỹ năng và chứng chỉ tại sections/Skills.tsx.
+- Sửa thông tin liên hệ tại sections/Contact.tsx.
+- Thay ảnh đại diện tại public/assets/avatar.jpg.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Theme Dark/Light
 
-## Deploy on Vercel
+- Nút theme nằm ở header.
+- Trạng thái theme được lưu bằng localStorage.
+- Theme được áp dụng thông qua thuộc tính data-theme trên thẻ html.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Scripts
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- npm run dev: Chạy development server.
+- npm run build: Build production.
+- npm run start: Chạy bản build production.
+- npm run lint: Kiểm tra lint.
+
+## Thông Tin Liên Hệ
+
+- GitHub: https://github.com/lebao2612
+- Email: btaldforever@gmail.com

@@ -1,26 +1,106 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #050505;
+  --foreground: #f3f4f6;
+  --muted: rgba(243, 244, 246, 0.65);
+  --line: rgba(255, 255, 255, 0.1);
+  --surface: rgba(255, 255, 255, 0.05);
+  --header-bg: rgba(5, 5, 5, 0.8);
+}
+
+html[data-theme="light"] {
+  --background: #f4f6fb;
+  --foreground: #0f172a;
+  --muted: rgba(15, 23, 42, 0.7);
+  --line: rgba(15, 23, 42, 0.14);
+  --surface: rgba(15, 23, 42, 0.06);
+  --header-bg: rgba(244, 246, 251, 0.86);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
+}
+
+html {
+  color: var(--foreground);
+  background-color: var(--background);
+  background:
+    radial-gradient(circle at top, rgba(129, 140, 248, 0.12), transparent 34%),
+    linear-gradient(180deg, var(--background) 0%, color-mix(in srgb, var(--background) 96%, #000 4%) 100%);
 }
 
 body {
+  margin: 0;
+  background-color: var(--background);
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+  min-height: 100vh;
+}
+
+main {
+  background-color: var(--background);
+  color: var(--foreground);
+  min-height: 100vh;
+}
+
+html[data-theme="light"] [class~="text-white"] {
+  color: var(--foreground) !important;
+}
+
+html[data-theme="light"] [class*="text-white/"] {
+  color: var(--muted) !important;
+}
+
+html[data-theme="light"] [class*="bg-white/"] {
+  background-color: var(--surface) !important;
+}
+
+html[data-theme="light"] [class*="border-white/"] {
+  border-color: var(--line) !important;
+}
+
+html[data-theme="light"] [class*="bg-#"] {
+  background-color: var(--background) !important;
+}
+
+.project-eyebrow {
+  color: rgba(165, 180, 252, 0.95) !important;
+  font-weight: 700;
+}
+
+html[data-theme="light"] .project-eyebrow {
+  color: #4338ca !important;
+}
+
+.github-card-btn-text,
+html[data-theme="light"] .github-card-btn-text {
+  color: #ffffff !important;
+}
+
+.github-card-btn-text svg,
+.github-card-btn-text svg *,
+html[data-theme="light"] .github-card-btn-text svg,
+html[data-theme="light"] .github-card-btn-text svg * {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+
+.github-cta-text {
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] .github-cta-text {
+  color: #0f172a !important;
+}
+
+::selection {
+  background: rgba(129, 140, 248, 0.35);
+  color: #fff;
 }
