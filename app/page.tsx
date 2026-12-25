@@ -1,9 +1,9 @@
-import FlipbookPortfolio from "@/components/FlipbookPortfolio";
+import PortfolioExperience from "@/components/PortfolioExperience";
 
 export default function Home() {
   return (
     <main className="relative min-h-dvh overflow-hidden">
-      <FlipbookPortfolio />
+      <PortfolioExperience />
     </main>
   );
 }

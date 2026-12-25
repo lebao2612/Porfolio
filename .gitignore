@@ -27,7 +27,9 @@
 
 # misc
 .DS_Store
+Thumbs.db
 *.pem
+public/models/*.zip
 
 # debug
 npm-debug.log*

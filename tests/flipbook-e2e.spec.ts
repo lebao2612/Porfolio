@@ -1,11 +1,63 @@
 import { test, expect } from '@playwright/test';
 
-test('3D book portfolio navigation, chapter openers, spread pairing, and responsive sizing', async ({ page }) => {
+test('3D Studio Hub (PBR models, Achievements, Journey & Notes, and Book entry)', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', err => errors.push(err.message));
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
+
+  // 0. Landing view is the 3D Studio Hub with all 3 interactive objects & PBR models
+  await expect(page.locator('[data-testid="studio-3d-hub"]')).toBeVisible();
+  await expect(page.locator('[data-testid="hub-object-achievements"]')).toBeVisible();
+  await expect(page.locator('[data-testid="hub-object-journey"]')).toBeVisible();
+  await expect(page.locator('[data-testid="hub-object-book"]')).toBeVisible();
+  await expect(page.locator('[data-testid="studio-3d-hub"]')).toContainText('PBR · Three.js', { timeout: 25000 });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'test-results/e2e/00-studio-3d-hub.png' });
+
+  // 0a. Open OBJ1 (Achievements) and verify category filters (All / Website / Landing / Game)
+  await page.locator('[data-testid="hub-object-achievements"]').click();
+  await expect(page.locator('[data-testid="achievements-view"]')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('[data-testid="achievement-card-e-community"]')).toBeVisible();
+  await page.screenshot({ path: 'test-results/e2e/00b-achievements-view.png' });
+
+  await page.locator('[data-testid="achievement-cat-game"]').click();
+  await expect(page.locator('[data-testid="achievement-card-starlight-arcade-game"]')).toBeVisible();
+  await expect(page.locator('[data-testid="achievement-card-e-community"]')).toBeHidden();
+
+  await page.locator('[data-testid="achievement-cat-landing"]').click();
+  await expect(page.locator('[data-testid="achievement-card-secom-landing"]')).toBeVisible();
+
+  // Return to 3D Hub
+  await page.locator('[data-testid="back-to-hub-btn"]').click();
+  await expect(page.locator('[data-testid="studio-3d-hub"]')).toBeVisible({ timeout: 10000 });
+
+  // 0b. Open OBJ2 (Journey & Notes) -> Timeline & Journal Notes reader
+  await page.locator('[data-testid="hub-object-journey"]').click();
+  await expect(page.locator('[data-testid="journey-view"]')).toBeVisible({ timeout: 10000 });
+  await page.screenshot({ path: 'test-results/e2e/00c-journey-timeline.png' });
+
+  await page.locator('[data-testid="journey-tab-notes"]').click();
+  await page.locator('[data-testid="journey-note-card-note-threejs-studio"]').click();
+  await expect(page.locator('[data-testid="journey-note-reader"]')).toBeVisible();
+
+  // Return to 3D Hub and click BOOK to launch 3D Flipbook
+  await page.locator('[data-testid="back-to-hub-btn"]').click();
+  await expect(page.locator('[data-testid="studio-3d-hub"]')).toBeVisible({ timeout: 10000 });
+  await page.locator('[data-testid="hub-object-book"]').click();
+  await page.waitForSelector('#flipbook .stf__item', { state: 'attached', timeout: 15000 });
+  await expect(page.locator('#page-front-cover')).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test('3D book portfolio navigation, chapter openers, spread pairing, and responsive sizing', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', err => errors.push(err.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?section=book');
   await page.waitForSelector('#flipbook .stf__item', { state: 'attached', timeout: 15000 });
   await page.waitForTimeout(800);
 

@@ -88,7 +88,17 @@ function parseUrlState(): ParsedUrlState {
   return { sheet, hasExplicitPage, readerMode, locale };
 }
 
-export default function FlipbookPortfolio() {
+interface FlipbookPortfolioProps {
+  onBackToHub?: () => void;
+  externalLocale?: Locale;
+  onLocaleChange?: (locale: Locale) => void;
+}
+
+export default function FlipbookPortfolio({
+  onBackToHub,
+  externalLocale,
+  onLocaleChange,
+}: FlipbookPortfolioProps = {}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const pageFlipRef = useRef<PageFlip | null>(null);
   const pendingStartSheetRef = useRef<number | null>(null);
@@ -101,9 +111,26 @@ export default function FlipbookPortfolio() {
   const [orientation, setOrientation] = useState<"portrait" | "landscape">("landscape");
   const [bookRect, setBookRect] = useState<PageRect | null>(null);
   const [readerMode, setReaderMode] = useState(false);
-  const [locale, setLocale] = useState<Locale>("en");
+  const [locale, setLocaleState] = useState<Locale>(externalLocale ?? "en");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [urlHydrated, setUrlHydrated] = useState(false);
+
+  const setLocale = useCallback(
+    (next: Locale | ((prev: Locale) => Locale)) => {
+      setLocaleState((prev) => {
+        const resolved = typeof next === "function" ? next(prev) : next;
+        onLocaleChange?.(resolved);
+        return resolved;
+      });
+    },
+    [onLocaleChange]
+  );
+
+  useEffect(() => {
+    if (externalLocale && externalLocale !== locale) {
+      queueMicrotask(() => setLocaleState(externalLocale));
+    }
+  }, [externalLocale, locale]);
 
   const currentPageRef = useRef(currentPage);
   useEffect(() => {
@@ -122,7 +149,7 @@ export default function FlipbookPortfolio() {
     pendingStartSheetRef.current = initial.sheet;
 
     queueMicrotask(() => {
-      setLocale(initial.locale);
+      setLocaleState(initial.locale);
       setReaderMode(initial.readerMode);
       setCurrentPage(initial.sheet);
       if (initial.hasExplicitPage) {
@@ -133,7 +160,7 @@ export default function FlipbookPortfolio() {
 
     const handlePopState = () => {
       const next = parseUrlState();
-      setLocale(next.locale);
+      setLocaleState(next.locale);
       setReaderMode(next.readerMode);
       setFocusedSheet(next.hasExplicitPage ? next.sheet : null);
 
@@ -339,6 +366,8 @@ export default function FlipbookPortfolio() {
       params.set("page", "back");
     } else if (effectiveSheet > 1) {
       params.set("page", String(effectiveSheet - 1));
+    } else if (onBackToHub) {
+      params.set("section", "book");
     }
 
     if (locale === "vi") {
@@ -365,6 +394,7 @@ export default function FlipbookPortfolio() {
     orientation,
     readerMode,
     locale,
+    onBackToHub,
   ]);
 
   const goToPage = useCallback((page: number) => {
@@ -633,6 +663,17 @@ export default function FlipbookPortfolio() {
           {/* Top Studio Bar: Brand + Chapter Bookmarks + Utilities */}
           <header className="relative z-20 flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
+              {onBackToHub && (
+                <button
+                  type="button"
+                  data-testid="back-to-hub-btn"
+                  onClick={onBackToHub}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#d4b075]/45 bg-[#12172a]/90 px-2.5 font-mono text-[11px] font-medium text-[#f2dcb3] transition-all hover:border-[#f2dcb3] hover:bg-[#1a223d]"
+                >
+                  <span aria-hidden="true">←</span>
+                  <span>{locale === "vi" ? "3D Hub" : "3D Studio"}</span>
+                </button>
+              )}
               <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#d4b075]/35 bg-[#12172a] font-serif text-sm font-bold text-[#e5c994]">
                 LB
               </div>
