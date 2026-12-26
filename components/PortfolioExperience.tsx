@@ -51,6 +51,7 @@ function parseInitialState(): { view: ActiveView; locale: Locale } {
 
 export default function PortfolioExperience() {
   const [activeView, setActiveView] = useState<ActiveView>("hub");
+  const [hubMounted, setHubMounted] = useState(false);
   const [locale, setLocaleState] = useState<Locale>("en");
   const [hydrated, setHydrated] = useState(false);
 
@@ -76,6 +77,9 @@ export default function PortfolioExperience() {
     const initial = parseInitialState();
     queueMicrotask(() => {
       setActiveView(initial.view);
+      if (initial.view === "hub") {
+        setHubMounted(true);
+      }
       setLocaleState(initial.locale);
       setHydrated(true);
     });
@@ -83,6 +87,9 @@ export default function PortfolioExperience() {
     const handlePopState = () => {
       const next = parseInitialState();
       setActiveView(next.view);
+      if (next.view === "hub") {
+        setHubMounted(true);
+      }
       setLocaleState(next.locale);
     };
     window.addEventListener("popstate", handlePopState);
@@ -116,6 +123,7 @@ export default function PortfolioExperience() {
   );
 
   const handleBackToHub = useCallback(() => {
+    setHubMounted(true);
     setActiveView("hub");
     syncUrl("hub", locale, true);
   }, [locale, syncUrl]);
@@ -124,43 +132,47 @@ export default function PortfolioExperience() {
     return <div className="desk-stage min-h-dvh w-full" />;
   }
 
-  if (activeView === "achievements") {
-    return (
-      <AchievementsView
-        locale={locale}
-        onChangeLocale={handleLocaleChange}
-        onBackToHub={handleBackToHub}
-        onNavigateSection={handleSelectSection}
-      />
-    );
-  }
-
-  if (activeView === "journey") {
-    return (
-      <JourneyView
-        locale={locale}
-        onChangeLocale={handleLocaleChange}
-        onBackToHub={handleBackToHub}
-        onNavigateSection={handleSelectSection}
-      />
-    );
-  }
-
-  if (activeView === "book") {
-    return (
-      <FlipbookPortfolio
-        onBackToHub={handleBackToHub}
-        externalLocale={locale}
-        onLocaleChange={setLocaleState}
-      />
-    );
-  }
-
   return (
-    <Studio3DScene
-      locale={locale}
-      onChangeLocale={handleLocaleChange}
-      onSelectSection={handleSelectSection}
-    />
+    <>
+      {hubMounted && (
+        <div
+          className={activeView === "hub" ? "block" : "hidden"}
+          aria-hidden={activeView !== "hub"}
+        >
+          <Studio3DScene
+            locale={locale}
+            onChangeLocale={handleLocaleChange}
+            onSelectSection={handleSelectSection}
+            isActive={activeView === "hub"}
+          />
+        </div>
+      )}
+
+      {activeView === "achievements" && (
+        <AchievementsView
+          locale={locale}
+          onChangeLocale={handleLocaleChange}
+          onBackToHub={handleBackToHub}
+          onNavigateSection={handleSelectSection}
+        />
+      )}
+
+      {activeView === "journey" && (
+        <JourneyView
+          locale={locale}
+          onChangeLocale={handleLocaleChange}
+          onBackToHub={handleBackToHub}
+          onNavigateSection={handleSelectSection}
+        />
+      )}
+
+      {activeView === "book" && (
+        <FlipbookPortfolio
+          onBackToHub={handleBackToHub}
+          externalLocale={locale}
+          onLocaleChange={setLocaleState}
+        />
+      )}
+    </>
   );
 }

@@ -376,12 +376,10 @@ export default function FlipbookPortfolio({
 
     const searchStr = params.toString();
     const hashStr = readerMode ? window.location.hash : "";
-    const nextUrl = `${window.location.pathname}${
-      searchStr ? `?${searchStr}` : ""
-    }${hashStr}`;
-    const currentUrl = `${window.location.pathname}${window.location.search}${
-      readerMode ? window.location.hash : ""
-    }`;
+    const nextUrl = `${window.location.pathname}${searchStr ? `?${searchStr}` : ""
+      }${hashStr}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}${readerMode ? window.location.hash : ""
+      }`;
 
     if (nextUrl !== currentUrl) {
       window.history.replaceState(null, "", nextUrl);
@@ -700,11 +698,10 @@ export default function FlipbookPortfolio({
                     type="button"
                     data-bookmark-id={tab.id}
                     onClick={() => goToPage(tab.page)}
-                    className={`cursor-pointer whitespace-nowrap rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium transition-all duration-200 ${
-                      active
-                        ? "border-[#d4b075]/60 bg-[#d4b075]/18 text-[#f3dfb6] shadow-[0_0_16px_rgba(212,176,117,0.18)]"
-                        : "border-white/10 bg-white/[0.04] text-slate-300/80 hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
-                    }`}
+                    className={`cursor-pointer whitespace-nowrap rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium transition-all duration-200 ${active
+                      ? "border-[#d4b075]/60 bg-[#d4b075]/18 text-[#f3dfb6] shadow-[0_0_16px_rgba(212,176,117,0.18)]"
+                      : "border-white/10 bg-white/[0.04] text-slate-300/80 hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
+                      }`}
                   >
                     {tab.label}
                   </button>
@@ -785,11 +782,10 @@ export default function FlipbookPortfolio({
                   className="pointer-events-none absolute z-0 h-11 w-[19px] transition-[left,top] duration-500 ease-out"
                   style={{
                     top: `${bookRect.top + bookRect.height - 14}px`,
-                    left: `${
-                      orientation === "landscape" && currentPage === PAGE_COUNT
-                        ? bookRect.left + bookRect.pageWidth - 52
-                        : bookRect.left + bookRect.width - 52
-                    }px`,
+                    left: `${orientation === "landscape" && currentPage === PAGE_COUNT
+                      ? bookRect.left + bookRect.pageWidth - 52
+                      : bookRect.left + bookRect.width - 52
+                      }px`,
                     background:
                       "linear-gradient(90deg, #5c1111 0%, #991b1b 32%, #c52222 52%, #7f1d1d 100%)",
                     boxShadow:
