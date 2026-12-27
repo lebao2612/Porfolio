@@ -7,6 +7,7 @@ export interface ChillRainAudioController {
   start: () => Promise<boolean>;
   stop: () => void;
   isPlaying: () => boolean;
+  triggerThunder: (strength?: number) => void;
   dispose: () => void;
 }
 
@@ -16,6 +17,8 @@ export function createChillRainAudio(): ChillRainAudioController {
   let rainSource: AudioBufferSourceNode | null = null;
   let hushSource: AudioBufferSourceNode | null = null;
   let dropTimer: number | null = null;
+  let thunderBuffer: AudioBuffer | null = null;
+  const thunderTimers = new Set<number>();
   let playing = false;
   let disposed = false;
 
@@ -167,6 +170,9 @@ export function createChillRainAudio(): ChillRainAudioController {
       hushLowpass.connect(hushGain);
       hushGain.connect(masterGain);
       hushSource.start();
+
+      // Pre-build a 5s stereo brown-noise buffer reused for deep rolling thunder claps
+      thunderBuffer = createNoiseBuffer(ctx, 5, "brown");
     }
 
     if (ctx.state === "suspended") {
@@ -184,12 +190,90 @@ export function createChillRainAudio(): ChillRainAudioController {
     return true;
   };
 
+  const triggerThunder = (strength = 0.8) => {
+    if (!playing || disposed || !ctx || !masterGain || !thunderBuffer) return;
+    const clamped = Math.min(Math.max(strength, 0.45), 1.0);
+
+    // Real speed-of-sound delay (~0.35s for strong nearby bolts, ~0.85s for distant sheet flashes)
+    const delayMs = Math.round((1.05 - clamped * 0.65) * 850 + Math.random() * 240);
+    const tid = window.setTimeout(() => {
+      thunderTimers.delete(tid);
+      if (!playing || disposed || !ctx || !masterGain || !thunderBuffer) return;
+
+      const now = ctx.currentTime;
+      const duration = 3.2 + clamped * 1.4;
+
+      // Layer 1: Deep rolling low-frequency thunder rumble with 2 organic distance echo swells
+      const rumbleSrc = ctx.createBufferSource();
+      rumbleSrc.buffer = thunderBuffer;
+      rumbleSrc.playbackRate.value = 0.62 + Math.random() * 0.22;
+
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = "lowpass";
+      lowpass.frequency.setValueAtTime(165 + clamped * 95, now);
+      lowpass.frequency.exponentialRampToValueAtTime(52, now + duration);
+      lowpass.Q.value = 1.2;
+
+      const rumbleGain = ctx.createGain();
+      const peak = 0.58 * clamped;
+      rumbleGain.gain.setValueAtTime(0.0001, now);
+      rumbleGain.gain.linearRampToValueAtTime(peak, now + 0.14);
+      rumbleGain.gain.exponentialRampToValueAtTime(peak * 0.42, now + 0.72);
+      // Secondary distant mountain/skyline echo swell
+      rumbleGain.gain.linearRampToValueAtTime(peak * 0.62, now + 1.18);
+      rumbleGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      rumbleSrc.connect(lowpass);
+      lowpass.connect(rumbleGain);
+
+      if (typeof ctx.createStereoPanner === "function") {
+        const panner = ctx.createStereoPanner();
+        panner.pan.value = -0.48 + Math.random() * 0.24; // panned left toward the rainy window
+        rumbleGain.connect(panner);
+        panner.connect(masterGain);
+      } else {
+        rumbleGain.connect(masterGain);
+      }
+
+      rumbleSrc.start(now);
+      rumbleSrc.stop(now + duration + 0.08);
+
+      // Layer 2: Crisp muffled mid-bass crack on stronger lightning strikes
+      if (clamped > 0.72) {
+        const crackSrc = ctx.createBufferSource();
+        crackSrc.buffer = thunderBuffer;
+        crackSrc.playbackRate.value = 1.35 + Math.random() * 0.35;
+
+        const crackBand = ctx.createBiquadFilter();
+        crackBand.type = "bandpass";
+        crackBand.frequency.setValueAtTime(340, now);
+        crackBand.frequency.exponentialRampToValueAtTime(110, now + 0.45);
+        crackBand.Q.value = 0.85;
+
+        const crackGain = ctx.createGain();
+        crackGain.gain.setValueAtTime(0.0001, now);
+        crackGain.gain.linearRampToValueAtTime(0.42 * clamped, now + 0.035);
+        crackGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+
+        crackSrc.connect(crackBand);
+        crackBand.connect(crackGain);
+        crackGain.connect(masterGain);
+        crackSrc.start(now);
+        crackSrc.stop(now + 0.6);
+      }
+    }, delayMs);
+
+    thunderTimers.add(tid);
+  };
+
   const stop = () => {
     playing = false;
     if (dropTimer !== null) {
       window.clearTimeout(dropTimer);
       dropTimer = null;
     }
+    thunderTimers.forEach((tid) => window.clearTimeout(tid));
+    thunderTimers.clear();
     if (ctx && masterGain) {
       const now = ctx.currentTime;
       masterGain.gain.cancelScheduledValues(now);
@@ -220,6 +304,7 @@ export function createChillRainAudio(): ChillRainAudioController {
     start,
     stop,
     isPlaying: () => playing,
+    triggerThunder,
     dispose,
   };
 }

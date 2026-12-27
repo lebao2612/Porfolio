@@ -14,6 +14,10 @@ import {
 } from "./createPortraitFrame";
 import { createWindowRainSystem } from "./createRainEffects";
 import {
+  createHandPickupController,
+  type HandPickupController,
+} from "./createHandPickupController";
+import {
   createChillRainAudio,
   type ChillRainAudioController,
 } from "@/lib/rainAudio";
@@ -47,6 +51,7 @@ const MODEL_PATHS = {
   lamp: "/models/industrial_pipe_lamp.glb",
   book: "/models/notebook.glb",
   frame: "/models/picture_frame_1520_dimensions.glb",
+  hands: "/models/fps_arms.glb?v=2",
 } as const;
 
 function createGlowParticleTexture(): THREE.CanvasTexture {
@@ -237,6 +242,7 @@ export default function Studio3DScene({
 
   const [hoveredId, setHoveredId] = useState<StudioSectionId | null>(null);
   const [enteringId, setEnteringId] = useState<StudioSectionId | null>(null);
+  const [showTransitionVeil, setShowTransitionVeil] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
   const [modelsLoadedCount, setModelsLoadedCount] = useState(0);
   const [rainSoundOn, setRainSoundOn] = useState(false);
@@ -250,9 +256,14 @@ export default function Studio3DScene({
   const hoveredRef = useRef<StudioSectionId | null>(null);
   const enteringRef = useRef<StudioSectionId | null>(null);
   const isActiveRef = useRef<boolean>(isActive);
-  const loopControlRef = useRef<{ pause: () => void; resume: () => void } | null>(null);
+  const loopControlRef = useRef<{
+    pause: () => void;
+    resume: () => void;
+    startPickup: (id: StudioSectionId) => void;
+  } | null>(null);
   const onSelectRef = useRef(onSelectSection);
   const enterTimerRef = useRef<number | null>(null);
+  const veilTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     onSelectRef.current = onSelectSection;
@@ -263,8 +274,17 @@ export default function Studio3DScene({
     if (isActive) {
       enteringRef.current = null;
       hoveredRef.current = null;
+      if (enterTimerRef.current) {
+        window.clearTimeout(enterTimerRef.current);
+        enterTimerRef.current = null;
+      }
+      if (veilTimerRef.current) {
+        window.clearTimeout(veilTimerRef.current);
+        veilTimerRef.current = null;
+      }
       queueMicrotask(() => {
         setEnteringId(null);
+        setShowTransitionVeil(false);
         setHoveredId(null);
       });
       loopControlRef.current?.resume();
@@ -276,14 +296,32 @@ export default function Studio3DScene({
   const triggerSelect = useCallback((id: StudioSectionId) => {
     if (enteringRef.current) return;
     enteringRef.current = id;
+    hoveredRef.current = null;
+    setHoveredId(null);
     setEnteringId(id);
+    setShowTransitionVeil(false);
 
     if (enterTimerRef.current) {
       window.clearTimeout(enterTimerRef.current);
     }
-    enterTimerRef.current = window.setTimeout(() => {
-      onSelectRef.current(id);
-    }, 480);
+    if (veilTimerRef.current) {
+      window.clearTimeout(veilTimerRef.current);
+    }
+
+    if (loopControlRef.current) {
+      loopControlRef.current.startPickup(id);
+      veilTimerRef.current = window.setTimeout(() => {
+        setShowTransitionVeil(true);
+      }, 2020);
+      enterTimerRef.current = window.setTimeout(() => {
+        onSelectRef.current(id);
+      }, 2340);
+    } else {
+      setShowTransitionVeil(true);
+      enterTimerRef.current = window.setTimeout(() => {
+        onSelectRef.current(id);
+      }, 360);
+    }
   }, []);
 
   const toggleRainSound = useCallback(async () => {
@@ -304,6 +342,9 @@ export default function Studio3DScene({
     return () => {
       if (enterTimerRef.current) {
         window.clearTimeout(enterTimerRef.current);
+      }
+      if (veilTimerRef.current) {
+        window.clearTimeout(veilTimerRef.current);
       }
       rainAudioRef.current?.dispose();
       rainAudioRef.current = null;
@@ -415,18 +456,24 @@ export default function Studio3DScene({
     });
     roomWallGroup.add(windowRainSystem.group);
 
+    const roomBackdropMat = new THREE.MeshBasicMaterial({
+      map: roomTex,
+      color: 0xdad2c7,
+      fog: false,
+      transparent: true,
+      side: THREE.DoubleSide,
+    });
     const roomBackdrop = new THREE.Mesh(
       createRoom180CylinderGeometry(ROOM_RADIUS, ROOM_HEIGHT, ROOM_ARC_ANGLE, 72),
-      new THREE.MeshBasicMaterial({
-        map: roomTex,
-        color: 0xdad2c7,
-        fog: false,
-        transparent: true,
-        side: THREE.DoubleSide,
-      })
+      roomBackdropMat
     );
     roomBackdrop.renderOrder = 0;
     roomWallGroup.add(roomBackdrop);
+
+    const baseWallColor = new THREE.Color(0xdad2c7);
+    const stormWallColor = new THREE.Color(0xdbe8ff);
+    const baseWindowLightColor = new THREE.Color(0x6e98f0);
+    const stormWindowLightColor = new THREE.Color(0xc2dcff);
 
     // Real 3D picture frame anchor mounted flush & tangent on the bare brick center wall (u = 0.5286)
     const portraitU = 0.5286;
@@ -694,6 +741,29 @@ export default function Studio3DScene({
     bookRoot.add(bookHitbox);
     hitMeshes.push(bookHitbox);
 
+    // 1st-Person POV Gloved Hands Pickup Controller (hidden idle, reaches up on click)
+    const handPickup: HandPickupController = createHandPickupController(scene, {
+      achievements: {
+        root: achRoot,
+        floatGroup: achFloat,
+        contactShadow: achContactShadow,
+        baseShadowOpacity: 0.74,
+      },
+      journey: {
+        root: journeyRoot,
+        floatGroup: compassFloat,
+        contactShadow: journeyContactShadow,
+        baseShadowOpacity: 0.72,
+      },
+      book: {
+        root: bookRoot,
+        floatGroup: bookFloat,
+        assembly: bookAssembly,
+        contactShadow: bookContactShadow,
+        baseShadowOpacity: 0.84,
+      },
+    });
+
     // =========================================================================
     // 4. LOAD REAL POLY HAVEN 2K PBR GLTF MODELS
     // =========================================================================
@@ -730,6 +800,12 @@ export default function Studio3DScene({
       () => markLoaded()
     );
 
+    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
+    loader.load(MODEL_PATHS.hands, (gltf) => {
+      if (isDisposed) return;
+      handPickup.attachModel(gltf.scene);
+    });
+
     // 4b. FIFA Club World Cup Trophy (OBJ 1: Achievements — optimized 16K-tri golden orbital trophy)
     loader.load(
       MODEL_PATHS.trophy,
@@ -752,6 +828,12 @@ export default function Studio3DScene({
       () => markLoaded()
     );
 
+    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
+    loader.load(MODEL_PATHS.hands, (gltf) => {
+      if (isDisposed) return;
+      handPickup.attachModel(gltf.scene);
+    });
+
     // 4c. Real Seadogs Antique Brass Compass (OBJ 2: Journey & Notes)
     loader.load(
       MODEL_PATHS.compass,
@@ -773,6 +855,12 @@ export default function Studio3DScene({
       undefined,
       () => markLoaded()
     );
+
+    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
+    loader.load(MODEL_PATHS.hands, (gltf) => {
+      if (isDisposed) return;
+      handPickup.attachModel(gltf.scene);
+    });
 
     // 4d. Real Industrial Pipe Lamp with Glowing Edison Bulb (Back-Left of Desk)
     loader.load(
@@ -868,6 +956,12 @@ export default function Studio3DScene({
       () => markLoaded()
     );
 
+    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
+    loader.load(MODEL_PATHS.hands, (gltf) => {
+      if (isDisposed) return;
+      handPickup.attachModel(gltf.scene);
+    });
+
     // 4e. Real Scanned Leather Book (notebook.glb) + Gold-Foil "BAO LE" Decal
     loader.load(
       MODEL_PATHS.book,
@@ -892,6 +986,12 @@ export default function Studio3DScene({
       undefined,
       () => markLoaded()
     );
+
+    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
+    loader.load(MODEL_PATHS.hands, (gltf) => {
+      if (isDisposed) return;
+      handPickup.attachModel(gltf.scene);
+    });
 
     // 4f. Real 3D Sculpted Picture Frame (picture_frame_1520_dimensions.glb) with user's avatar.jpg
     const portraitAvatarTex = createPortraitAvatarTexture("/assets/avatar.jpg", () => {
@@ -955,6 +1055,12 @@ export default function Studio3DScene({
       undefined,
       () => markLoaded()
     );
+
+    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
+    loader.load(MODEL_PATHS.hands, (gltf) => {
+      if (isDisposed) return;
+      handPickup.attachModel(gltf.scene);
+    });
 
     // =========================================================================
     // 5. Subtle Fine Dust Motes Catching the Lamp Light (Photorealistic scale)
@@ -1244,7 +1350,13 @@ export default function Studio3DScene({
       dragAngleCurrent.yaw += (dragAngleTarget.yaw - dragAngleCurrent.yaw) * 0.1;
       dragAngleCurrent.pitch += (dragAngleTarget.pitch - dragAngleCurrent.pitch) * 0.1;
 
-      if (activeEnter) {
+      const pickupState = handPickup.isActive()
+        ? handPickup.update(nowMs, camera, currentCamTarget)
+        : { active: false, progress: 0, sectionId: null as StudioSectionId | null };
+
+      if (pickupState.active) {
+        // Hand pickup choreography drives camera lean-in and held object directly
+      } else if (activeEnter) {
         const focusWorld = OBJECT_POSITIONS[activeEnter];
         const desiredCam = new THREE.Vector3(
           focusWorld.x * 0.8,
@@ -1293,17 +1405,18 @@ export default function Studio3DScene({
       }
 
       // Dynamic hover spotlight glides smoothly over active artifact
-      if (activeHover) {
-        const targetPos = OBJECT_POSITIONS[activeHover];
+      const spotlightTargetId = pickupState.sectionId ?? activeHover;
+      if (spotlightTargetId) {
+        const targetPos = OBJECT_POSITIONS[spotlightTargetId];
         hoverSpotlight.position.lerp(
           new THREE.Vector3(targetPos.x, 2.05, targetPos.z + 0.35),
           0.12
         );
         hoverSpotlight.intensity += (6.5 - hoverSpotlight.intensity) * 0.12;
         hoverSpotlight.color.setHex(
-          activeHover === "journey"
+          spotlightTargetId === "journey"
             ? 0xb4c2ff
-            : activeHover === "book"
+            : spotlightTargetId === "book"
               ? 0x86f0c6
               : 0xffe0a3
         );
@@ -1311,18 +1424,22 @@ export default function Studio3DScene({
         hoverSpotlight.intensity += (0 - hoverSpotlight.intensity) * 0.08;
       }
 
-      // OBJ 1: Championship Trophy (subtle tactile lift & gleam on hover)
+      // OBJ 1: Championship Trophy (subtle tactile lift & gleam on hover; handPickup takes over on click)
       const achActive = activeHover === "achievements" || activeEnter === "achievements";
-      achFloat.position.y += ((achActive ? 0.2 : 0) - achFloat.position.y) * 0.1;
-      achFloat.rotation.y += dt * (achActive ? 0.48 : 0.0);
-      achContactShadow.material.opacity += ((achActive ? 0.3 : 0.74) - achContactShadow.material.opacity) * 0.1;
+      if (pickupState.sectionId !== "achievements") {
+        achFloat.position.y += ((achActive ? 0.2 : 0) - achFloat.position.y) * 0.1;
+        achFloat.rotation.y += dt * (achActive ? 0.48 : 0.0);
+        achContactShadow.material.opacity += ((achActive ? 0.3 : 0.74) - achContactShadow.material.opacity) * 0.1;
+      }
       achHalo.mat.opacity += ((achActive ? 0.65 : 0.14) - achHalo.mat.opacity) * 0.1;
 
       // OBJ 2: Seadogs Compass (real needle magnetic sway + gentle tilt & lid open on hover)
       const journeyActive = activeHover === "journey" || activeEnter === "journey";
-      compassFloat.position.y += ((journeyActive ? 0.24 : 0) - compassFloat.position.y) * 0.1;
-      compassFloat.rotation.x += ((journeyActive ? 0.2 : 0) - compassFloat.rotation.x) * 0.1;
-      journeyContactShadow.material.opacity += ((journeyActive ? 0.28 : 0.72) - journeyContactShadow.material.opacity) * 0.1;
+      if (pickupState.sectionId !== "journey") {
+        compassFloat.position.y += ((journeyActive ? 0.24 : 0) - compassFloat.position.y) * 0.1;
+        compassFloat.rotation.x += ((journeyActive ? 0.2 : 0) - compassFloat.rotation.x) * 0.1;
+        journeyContactShadow.material.opacity += ((journeyActive ? 0.28 : 0.72) - journeyContactShadow.material.opacity) * 0.1;
+      }
       if (compassNeedleNode) {
         compassNeedleNode.rotation.y = journeyActive
           ? compassNeedleNode.rotation.y + dt * 3.4
@@ -1336,14 +1453,25 @@ export default function Studio3DScene({
 
       // BOOK: Real Leather Notebook (lifts cleanly above tabletop & tilts gracefully toward viewer on hover)
       const bookActive = activeHover === "book" || activeEnter === "book";
-      bookFloat.position.y += ((bookActive ? 0.44 : 0) - bookFloat.position.y) * 0.1;
-      const targetBookPitch = bookActive ? 0.22 : 0;
-      bookAssembly.rotation.x += (targetBookPitch - bookAssembly.rotation.x) * 0.1;
-      bookContactShadow.material.opacity += ((bookActive ? 0.26 : 0.84) - bookContactShadow.material.opacity) * 0.1;
+      if (pickupState.sectionId !== "book") {
+        bookFloat.position.y += ((bookActive ? 0.44 : 0) - bookFloat.position.y) * 0.1;
+        const targetBookPitch = bookActive ? 0.22 : 0;
+        bookAssembly.rotation.x += (targetBookPitch - bookAssembly.rotation.x) * 0.1;
+        bookContactShadow.material.opacity += ((bookActive ? 0.26 : 0.84) - bookContactShadow.material.opacity) * 0.1;
+      }
       bookHalo.mat.opacity += ((bookActive ? 0.72 : 0.16) - bookHalo.mat.opacity) * 0.1;
 
-      // Update refractive rain-on-glass shader + dual-depth outdoor 3D rain + parallax city rays
-      windowRainSystem.update(t, camera.position, roomWallGroup.position);
+      // Update refractive rain-on-glass shader + dual-depth outdoor 3D rain + occasional storm lightning
+      const rainTelemetry = windowRainSystem.update(t, camera.position, roomWallGroup.position);
+      const flash = rainTelemetry.flashIntensity;
+      // Realistic 3D cool blue-white lightning light spill through the left window onto the desk, lamp, trophy & walls!
+      windowCoolLight.intensity = 0.58 + flash * 3.85;
+      windowCoolLight.color.lerpColors(baseWindowLightColor, stormWindowLightColor, flash);
+      hemiLight.intensity = 0.28 + flash * 0.42;
+      roomBackdropMat.color.lerpColors(baseWallColor, stormWallColor, flash * 0.42);
+      if (rainTelemetry.strikeTriggered) {
+        rainAudioRef.current?.triggerThunder(rainTelemetry.strikeStrength);
+      }
 
       // Gentle dust mote drift
       const posAttr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
@@ -1362,6 +1490,12 @@ export default function Studio3DScene({
     };
 
     loopControlRef.current = {
+      startPickup: (id: StudioSectionId) => {
+        if (isDisposed) return;
+        isDragging = false;
+        didDrag = false;
+        handPickup.start(id, camera, currentCamTarget);
+      },
       pause: () => {
         if (rafId) {
           window.cancelAnimationFrame(rafId);
@@ -1375,6 +1509,7 @@ export default function Studio3DScene({
       },
       resume: () => {
         if (isDisposed) return;
+        handPickup.reset();
         parallaxTarget.x = 0;
         parallaxTarget.y = 0;
         parallaxCurrent.x = 0;
@@ -1429,6 +1564,7 @@ export default function Studio3DScene({
 
       envRT.dispose();
       windowRainSystem.dispose();
+      handPickup.dispose();
       texturesToDispose.forEach((tex) => tex.dispose());
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
@@ -1475,13 +1611,13 @@ export default function Studio3DScene({
         }}
       />
 
-      {/* Camera-entering transition veil */}
+      {/* Camera-entering transition veil (fades in ONLY at the peak of the POV hand lift) */}
       <div
-        className={`pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#060913]/85 backdrop-blur-sm transition-opacity duration-400 ${
-          enteringId ? "opacity-100" : "opacity-0"
+        className={`pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#060913]/85 backdrop-blur-sm transition-opacity duration-250 ${
+          showTransitionVeil ? "opacity-100" : "opacity-0"
         }`}
       >
-        {enteringId && (
+        {enteringId && showTransitionVeil && (
           <div className="flex flex-col items-center gap-2 text-center">
             <span className="font-mono text-xs uppercase tracking-[0.28em] text-[#e5c994]">
               {studio.hub.enteringPrefix}
@@ -1579,7 +1715,11 @@ export default function Studio3DScene({
       </header>
 
       {/* Projected Floating Interactive 3D Object Pins (GPU translate3d locked 1:1 to 3D objects) */}
-      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+      <div
+        className={`pointer-events-none absolute inset-0 z-10 overflow-hidden transition-opacity duration-200 ${
+          enteringId ? "opacity-0" : "opacity-100"
+        }`}
+      >
         {objectOrder.map((id) => {
           const meta = studio.hub.objects[id];
           const fallback = FALLBACK_ANCHORS[id];

@@ -1,8 +1,21 @@
 import * as THREE from "three";
 
+export interface RainFrameTelemetry {
+  /** Overall sky/window flash luminance [0..1] for syncing 3D interior window light spill */
+  flashIntensity: number;
+  /** True on the exact first frame a new lightning strike begins (triggers delayed thunder audio) */
+  strikeTriggered: boolean;
+  /** Relative intensity [0.55..1.0] of the newly triggered strike */
+  strikeStrength: number;
+}
+
 export interface RainSystemResult {
   group: THREE.Group;
-  update: (elapsedSec: number, cameraWorldPos: THREE.Vector3, roomGroupPos: THREE.Vector3) => void;
+  update: (
+    elapsedSec: number,
+    cameraWorldPos: THREE.Vector3,
+    roomGroupPos: THREE.Vector3
+  ) => RainFrameTelemetry;
   dispose: () => void;
 }
 
@@ -57,8 +70,10 @@ function createCylinderArcSector(
  * black-steel window mullions:
  * - Analytical 3D ray-cylinder intersection onto the distant midnight city skyline (R + 5.2)
  *   for 100% physically accurate 3D parallax as you move/turn your head.
+ * - Occasional realistic midnight storm lightning: jagged forked sky bolts (refracted through
+ *   every raindrop on the glass!) + electric blue-violet storm-cloud sheet glow + backlit rain glints.
  * - Dual-depth outdoor falling rain streaks (near & far planes in 3D space) with soft tapered
- *   motion-blur tails that naturally catch local city-light luminance.
+ *   motion-blur tails that naturally catch local city-light luminance & lightning flashes.
  * - Physically-based refractive raindrops on glass (lens refraction of city lights behind each
  *   droplet, gravity stick-slip motion, micro-beads trailing behind, subtle condensation softness
  *   cleared cleanly along each droplet's wet wake, and delicate warm interior lamp reflection).
@@ -101,6 +116,11 @@ export function createWindowRainSystem(params: {
     uAlphaSpan: { value: windowAlphaEnd - windowAlphaStart + alphaPad * 2 },
     uNearRainRadius: { value: roomRadius + 1.15 },
     uFarRainRadius: { value: roomRadius + 3.05 },
+    // Dynamic storm lightning uniforms
+    uSkyFlash: { value: 0 },
+    uBoltFlash: { value: 0 },
+    uLightningX: { value: 0.48 },
+    uLightningSeed: { value: 1.37 },
   };
 
   const mat = new THREE.ShaderMaterial({
@@ -130,6 +150,10 @@ export function createWindowRainSystem(params: {
       uniform float uAlphaSpan;
       uniform float uNearRainRadius;
       uniform float uFarRainRadius;
+      uniform float uSkyFlash;
+      uniform float uBoltFlash;
+      uniform float uLightningX;
+      uniform float uLightningSeed;
 
       varying vec2 vUv;
       varying vec3 vLocalPos;
@@ -174,6 +198,64 @@ export function createWindowRainSystem(params: {
         acc += texture2D(uCityMap, uv + vec2( d, -d * 1.45)).rgb * 0.085;
         acc += texture2D(uCityMap, uv + vec2(-d, -d * 1.45)).rgb * 0.085;
         return acc;
+      }
+
+      // Fractal zigzag horizontal displacement for realistic jagged lightning channel
+      float boltJitter(float y, float seed) {
+        float j = sin(y * 13.0 + seed * 6.1) * 0.042;
+        j += sin(y * 29.0 + seed * 14.7) * 0.021;
+        j += sin(y * 67.0 + seed * 31.3) * 0.009;
+        j += sin(y * 141.0 + seed * 57.9) * 0.0035;
+        return j;
+      }
+
+      // Photorealistic distant forked lightning bolt + volumetric storm cloud glow in city sky UV space
+      vec3 evaluateLightningSky(vec2 uv, float skyMask) {
+        if (uSkyFlash <= 0.002 && uBoltFlash <= 0.002) return vec3(0.0);
+
+        // 1. Volumetric storm-cloud sheet glow radiating from upper clouds behind the skyline
+        vec2 glowCenter = vec2(uLightningX, 0.84);
+        vec2 gd = (uv - glowCenter) * vec2(1.05, 1.55);
+        float cloudBloom = exp(-dot(gd, gd) * 3.2);
+        // Subtle organic cloud-bank density modulation
+        float cloudNoise = 0.72 + 0.28 * sin(uv.x * 16.0 + uLightningSeed * 3.0) * cos(uv.y * 11.0 - uLightningSeed * 2.1);
+        float skyGlow = (0.28 + 0.92 * cloudBloom * cloudNoise) * skyMask * uSkyFlash;
+        vec3 col = mix(vec3(0.36, 0.54, 0.88), vec3(0.84, 0.91, 1.0), cloudBloom * 0.75) * skyGlow * 0.92;
+
+        // 2. Crisp jagged forked lightning channel descending from clouds toward the skyline
+        if (uBoltFlash > 0.004) {
+          float yNorm = clamp((0.99 - uv.y) / 0.56, 0.0, 1.0);
+          // Slight natural diagonal drift down from cloud base
+          float slope = (fract(uLightningSeed * 3.7) - 0.5) * 0.14;
+          float mainX = uLightningX + slope * yNorm + boltJitter(uv.y, uLightningSeed);
+          float dxMain = abs(uv.x - mainX);
+
+          // Bolt extends from top cloud (0.99) down to behind distant rooftops (~0.45)
+          float vRange = smoothstep(0.42, 0.52, uv.y) * smoothstep(1.0, 0.93, uv.y);
+          // Razor-bright plasma core + soft atmospheric scatter halo
+          float core = exp(-dxMain * 420.0) * vRange;
+          float innerHalo = exp(-dxMain * 78.0) * vRange;
+          float outerHalo = exp(-dxMain * 18.0) * vRange;
+
+          // Secondary branching fork splitting off mid-channel
+          float forkY = 0.74 + (fract(uLightningSeed * 7.3) - 0.5) * 0.12;
+          float forkSide = fract(uLightningSeed * 11.1) > 0.5 ? 1.0 : -1.0;
+          float forkProgress = clamp((forkY - uv.y) / 0.26, 0.0, 1.0);
+          float forkX = mainX + forkSide * (0.012 + forkProgress * 0.115) + boltJitter(uv.y * 1.4, uLightningSeed + 9.4) * 0.65;
+          float dxFork = abs(uv.x - forkX);
+          float forkRange = smoothstep(forkY + 0.01, forkY - 0.02, uv.y) * smoothstep(forkY - 0.24, forkY - 0.06, uv.y);
+          float forkCore = exp(-dxFork * 520.0) * forkRange * 0.62;
+          float forkHalo = exp(-dxFork * 95.0) * forkRange * 0.42;
+
+          // Only show bright bolt in open sky & behind rooftop mist (skyMask keeps foreground towers silhouetted!)
+          float boltVis = mix(0.22, 1.0, skyMask) * uBoltFlash;
+          vec3 boltColor = vec3(0.96, 0.98, 1.0) * (core * 1.55 + forkCore)
+                         + vec3(0.64, 0.80, 1.0) * (innerHalo * 0.68 + forkHalo)
+                         + vec3(0.38, 0.56, 0.92) * (outerHalo * 0.28);
+          col += boltColor * boltVis;
+        }
+
+        return col;
       }
 
       // Realistic soft-tapered outdoor falling rain streaks at a given 3D depth plane
@@ -279,7 +361,6 @@ export function createWindowRainSystem(params: {
         vec2 farRainUv = intersectCylinderUV(vLocalPos, rayDir, uFarRainRadius, uCityHeight * 1.15, uCityYOffset);
 
         // 2. Compute physically-based raindrop refraction normals & cleared moisture wake on glass
-        // Finer 3-layer grid = smaller, more frequent realistic droplets gliding down every pane
         vec2 glassUv = vUv;
         vec3 layerA = slidingDropsLayer(glassUv, uTime, vec2(34.0, 9.6));
         vec3 layerB = slidingDropsLayer(glassUv + vec2(0.41, 0.27), uTime * 0.84 + 3.1, vec2(52.0, 15.0));
@@ -290,33 +371,45 @@ export function createWindowRainSystem(params: {
         float trailClear = clamp(max(max(layerA.z, layerB.z * 0.85), layerC.z * 0.72), 0.0, 1.0);
         float dropStrength = clamp(length(totalNormal) * 5.2, 0.0, 1.0);
 
-        // 3. Refract distant city lights through each curved droplet (real convex lens distortion!)
+        // 3. Refract distant city lights AND sky lightning through each curved droplet!
         vec2 refractedCityUv = cityUv - totalNormal * 0.042;
         vec3 citySharp = texture2D(uCityMap, refractedCityUv).rgb;
-        // Subtle humid-glass condensation softness on unwiped glass (keeps city buildings readable & real)
         vec3 cityMisted = sampleCitySoft(cityUv, 0.0032);
+
+        // Sky mask: upper sky & cloud region catches full lightning while lower skyscrapers stay silhouetted
+        float skyMaskSharp = smoothstep(0.36, 0.74, refractedCityUv.y);
+        float skyMaskMist = smoothstep(0.36, 0.74, cityUv.y);
+        if (uSkyFlash > 0.002 || uBoltFlash > 0.002) {
+          citySharp += evaluateLightningSky(refractedCityUv, skyMaskSharp);
+          cityMisted += evaluateLightningSky(cityUv, skyMaskMist) * 0.82;
+          // Subtle cool rim bounce on wet lower city facades during flash
+          vec3 facadeRim = vec3(0.24, 0.36, 0.58) * uSkyFlash * (1.0 - skyMaskSharp) * 0.16;
+          citySharp += facadeRim;
+          cityMisted += facadeRim;
+        }
 
         // Clear sharp city shines through droplets AND freshly wiped wet trails
         float clarity = clamp(trailClear * 0.92 + dropStrength, 0.0, 1.0);
         vec3 color = mix(cityMisted, citySharp, clarity);
 
-        // 4. Add 2 real depth layers of soft-tapered outdoor falling rain streaks (glinting subtly off city lights!)
+        // 4. Add 2 real depth layers of soft-tapered outdoor falling rain streaks (glinting brightly during lightning!)
         float rainNear = outdoorRainPlane(nearRainUv, uTime, 98.0, 6.5, 2.35, 0.085);
         float rainFar  = outdoorRainPlane(farRainUv,  uTime, 152.0, 9.8, 1.55, 0.075);
 
         float cityLuma = dot(color, vec3(0.299, 0.587, 0.114));
-        // Real night rain catches ambient city glow & bright windows instead of glowing uniformly white
         vec3 rainTint = mix(vec3(0.44, 0.58, 0.78), vec3(0.88, 0.82, 0.72), clamp(cityLuma * 1.4, 0.0, 1.0));
-        float lightMod = 0.26 + 0.95 * smoothstep(0.05, 0.55, cityLuma);
+        rainTint = mix(rainTint, vec3(0.82, 0.90, 1.0), clamp(uSkyFlash * 0.85, 0.0, 1.0));
+        float lightMod = 0.26 + 0.95 * smoothstep(0.05, 0.55, cityLuma) + uSkyFlash * 0.75;
         color += rainTint * (rainNear * 0.24 + rainFar * 0.13) * lightMod * (1.0 - dropStrength * 0.45);
 
-        // 5. Subtle physical 3D droplet optical shading (crisp pinpoint specular + bottom meniscus shadow)
+        // 5. Subtle physical 3D droplet optical shading (crisp specular flares brightly with lightning flash!)
         vec3 n3 = normalize(vec3(totalNormal * 4.2, 1.0));
         vec3 specDir = normalize(vec3(-0.35, 0.65, 0.68));
         float spec = pow(max(dot(n3, specDir), 0.0), 22.0) * dropStrength;
         float meniscusShadow = clamp(-totalNormal.y * 2.4, 0.0, 0.24) * dropStrength;
 
-        color = color * (1.0 - meniscusShadow) + vec3(0.8, 0.88, 1.0) * spec * 0.34;
+        vec3 specColor = mix(vec3(0.8, 0.88, 1.0), vec3(0.92, 0.96, 1.0), uSkyFlash);
+        color = color * (1.0 - meniscusShadow) + specColor * spec * (0.34 + uSkyFlash * 0.65);
 
         // 6. Very subtle night glass condensation cool mist + faint warm Edison lamp interior glass sheen
         float warmRefl = smoothstep(0.2, 0.95, glassUv.x) * smoothstep(0.9, 0.15, glassUv.y) * 0.045;
@@ -334,14 +427,91 @@ export function createWindowRainSystem(params: {
 
   const eyeLocalVec = new THREE.Vector3();
 
+  // Natural irregular storm lightning scheduler (occasional dramatic forked bolts + soft cloud sheet flashes)
+  let nextStrikeSec = 4.2 + Math.random() * 2.8;
+  let strikeStartSec = -99;
+  let strikeDurationSec = 0.62;
+  let strikeStrength = 0.85;
+  let strikeHasBolt = true;
+  let strikeHasTriplePulse = false;
+
+  const evaluateStrikeEnvelope = (
+    age: number,
+    strength: number,
+    hasBolt: boolean,
+    hasTriple: boolean
+  ): { sky: number; bolt: number } => {
+    if (age < 0 || age > strikeDurationSec) return { sky: 0, bolt: 0 };
+
+    // Pulse 1: razor-sharp initial discharge (0.00s -> 0.09s)
+    const p1 =
+      age < 0.018
+        ? age / 0.018
+        : Math.exp(-(age - 0.018) * 26.0);
+
+    // Pulse 2: classic realistic secondary re-strike flicker (~0.105s)
+    const dt2 = age - 0.105;
+    const p2 =
+      dt2 < 0
+        ? 0
+        : dt2 < 0.016
+          ? (dt2 / 0.016) * 0.92
+          : 0.92 * Math.exp(-(dt2 - 0.016) * 18.0);
+
+    // Optional Pulse 3: softer trailing flicker (~0.23s) on dramatic strikes
+    const dt3 = age - 0.23;
+    const p3 =
+      !hasTriple || dt3 < 0
+        ? 0
+        : dt3 < 0.02
+          ? (dt3 / 0.02) * 0.45
+          : 0.45 * Math.exp(-(dt3 - 0.02) * 11.0);
+
+    // Atmospheric cloud afterglow decays more slowly than the sharp plasma channel
+    const afterglow = Math.exp(-age * 4.4) * 0.34;
+
+    const sky = Math.min(1.0, (Math.max(p1, p2, p3) * 0.88 + afterglow) * strength);
+    const bolt = hasBolt ? Math.min(1.0, Math.max(p1, p2 * 0.95, p3 * 0.55) * strength) : 0;
+    return { sky, bolt };
+  };
+
   const update = (
     elapsedSec: number,
     cameraWorldPos: THREE.Vector3,
     roomGroupPos: THREE.Vector3
-  ) => {
+  ): RainFrameTelemetry => {
     uniforms.uTime.value = elapsedSec;
     eyeLocalVec.copy(cameraWorldPos).sub(roomGroupPos);
     uniforms.uEyeLocal.value.copy(eyeLocalVec);
+
+    let strikeTriggered = false;
+    if (elapsedSec >= nextStrikeSec) {
+      strikeTriggered = true;
+      strikeStartSec = elapsedSec;
+      strikeStrength = 0.62 + Math.random() * 0.38;
+      // ~68% visible forked bolt through windowpanes, ~32% distant cloud-sheet flash
+      strikeHasBolt = Math.random() < 0.68;
+      strikeHasTriplePulse = Math.random() < 0.45;
+      strikeDurationSec = strikeHasTriplePulse ? 0.72 : 0.56;
+
+      // Randomize bolt X across the visible left window sky sector
+      uniforms.uLightningX.value = 0.18 + Math.random() * 0.64;
+      uniforms.uLightningSeed.value = 1.0 + Math.random() * 97.0;
+
+      // Occasional organic storm rhythm: next strike in 6.5s .. 13.5s
+      nextStrikeSec = elapsedSec + 6.5 + Math.random() * 7.0;
+    }
+
+    const age = elapsedSec - strikeStartSec;
+    const env = evaluateStrikeEnvelope(age, strikeStrength, strikeHasBolt, strikeHasTriplePulse);
+    uniforms.uSkyFlash.value = env.sky;
+    uniforms.uBoltFlash.value = env.bolt;
+
+    return {
+      flashIntensity: env.sky,
+      strikeTriggered,
+      strikeStrength,
+    };
   };
 
   const dispose = () => {
