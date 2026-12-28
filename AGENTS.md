@@ -4,12 +4,37 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
+## Project Architecture Map (Midnight Atelier 3D Portfolio)
+
+- **`components/PortfolioExperience.tsx`**: Top-level orchestrator managing hub/section routing (`hub` | `achievements` | `journey` | `book`), bilingual `en`/`vi` state, URL sync, and keep-alive mounting of `Studio3DScene` (`className="hidden"`, `isActive={false}`) for 0ms return to the 3D desk.
+- **`components/Studio3DScene.tsx`**: Three.js 3D Midnight Atelier room orchestrator (orthogonal 90° 3D room, `138°` human-eye drag-to-look yaw/pitch, Edison lamp lighting + directional shadows, direct-DOM `translate3d` floating pins, interactive Trophy / Compass / Book objects, tabletop Poly Haven portrait frame, and rain sound toggle).
+- **`components/createAtelierRoom.ts`**: True 90° architectural 3D Midnight Atelier loft room with Poly Haven tileable red-brick PBR walls (`red_brick_*`), twin floor-to-ceiling built-in dark-walnut bookcases (`walnut_veneer_*`), warm 2700K recessed LED strips, real 3D matte-black steel industrial left windows, walnut ceiling beams, hanging Edison pendant bulb, and cloned real 3D Poly Haven/Sketchfab room props (encyclopedias, vintage books, vintage cameras, potted plants).
+- **`components/createHandPickupController.ts`**: 1st-person POV pickup animation controller (`~2.3s`) driving the 7-bone-per-arm rigged `fps_arms.glb` (curved side-entry C-grip for Trophy, palm-up cradle for Compass, tilted-plane two-handed clamp for Book).
+- **`components/createRainEffects.ts`**: Single-pass GLSL optical window shader mounted flat behind the real 3D left steel window mullions (ray-plane 3D city parallax, dual-depth outdoor rain streaks, refractive glass raindrops, and procedural forked lightning + storm-cloud glow).
+- **`components/createBackWallDecor.ts`**: Procedural 3D Midnight Atelier center-wall floating walnut shelves, warm under-shelf LED washes, brass sconces, and framed minimalist architectural blueprint balancing the left & right bookcases.
+- **`components/createPortraitFrame.ts`** & **`components/createBookDecal.ts`**: Procedural canvas textures for the right-corner tabletop 3D Poly Haven portrait frame (`standing_picture_frame_01.glb` + `avatar.jpg`) and gold-foil `BAO LE` hardcover book embossing.
+- **`lib/rainAudio.ts`**: Zero-asset Web Audio API synthesizer for chill rain, soft window droplets, and speed-of-sound delayed rolling thunder.
+- **`data/studio.ts`** & **`data/portfolio.ts`**: Bilingual (`en`/`vi`) content definitions, object accents, achievements, timeline, notes, and flipbook pages.
+
+## 3D Asset & Performance Guardrails
+
+- **Asset size budgets (enforced by `npm run check:assets`)**:
+  - Individual `.glb` models in `public/models/` must stay `<= 650 KB` (compress textures to `EXT_texture_webp`, keep polycounts lean, avoid bloated raw Sketchfab exports).
+  - Total `public/models/` size must stay `<= 3.6 MB`; total `public/assets/` images `<= 1.2 MB`.
+- **Immutable HTTP cache-busting rule**: `next.config.ts` serves `/models/*` and `/assets/*` with `Cache-Control: public, max-age=31536000, immutable`. Whenever replacing or re-exporting an existing `.glb` or image file in place, **always bump its `?v=N` query parameter** in `MODEL_PATHS` (or rename the file) so user browsers immediately fetch the updated asset instead of stale cached geometry/skeletons.
+- **SkinnedMesh & Software WebGL safety**:
+  - Always set `frustumCulled = false` on foreground `SkinnedMesh`es (such as POV hands) so bone-deformed meshes never pop out of view.
+  - Keep `PCFShadowMap` (`512` shadow map on `isSoftwareWebGL`, `1024` on GPU) and the `isSoftwareWebGL` frame-pacing branch intact so headless Playwright/SwiftShader screenshots never time out.
+- **Creative changes rule**: Discuss visual direction, color overrides, or model replacements with the user before altering authentic PBR colors of user-supplied 3D models.
+- **Responsive layout**: Keep top Studio HUD headers full-width (no narrow `max-w-*` cap) so branding and controls anchor cleanly on both `1440×900` and ultrawide (`21:9`) monitors.
+
 ## Playwright & E2E Testing Rules
 
-- **Always run tests via npm scripts**: Use `npm run test:e2e`, `npm run test:audit`, or `npm run test:pw` (backed by `scripts/run-playwright.mjs`). Do **not** run raw `npx playwright test` directly when letting Playwright spawn `webServer`, because Playwright's Windows `webServer` teardown uses `taskkill /T /F` which can fail in restricted shells and hang indefinitely after tests pass.
+- **Primary verification command**: Before finishing any feature or bugfix, run **`npm run verify`** (runs `check:assets` → `typecheck` → `lint` → `test:e2e`, and automatically reuses `http://localhost:3000` if an external dev server holds `.next/dev/lock`). Run **`npm run verify:full`** (includes `next build`) before deploying or opening a PR.
+- **Always run Playwright via npm scripts**: Use `npm run test:e2e`, `npm run test:audit`, or `npm run test:pw` (backed by `scripts/run-playwright.mjs`). Do **not** run raw `npx playwright test` directly when letting Playwright spawn `webServer`, because Playwright's Windows `webServer` teardown uses `taskkill /T /F` which can fail in restricted shells and hang indefinitely after tests pass.
 - **Single-command server lifecycle**: Do not launch `npm run dev` in one command and Playwright in another. `scripts/run-playwright.mjs` automatically finds a free port, starts Next.js, runs Playwright with `PLAYWRIGHT_BASE_URL`, and cleanly stops the server.
 - **Reusing an external dev server**: If Next.js dev server is already running externally (locking `.next/dev/lock`), pass `PLAYWRIGHT_BASE_URL=http://localhost:3000` (e.g. `$env:PLAYWRIGHT_BASE_URL='http://localhost:3000'; npm run test:e2e`) instead of starting a second `next dev`.
 - **Never hardcode `localhost:3000` in specs**: Always navigate with relative URLs (`await page.goto('/')`) so tests respect `baseURL` in `playwright.config.ts`.
 - **Never block on HTML report**: Keep `playwright.config.ts` reporter non-blocking (`list` + `html` with `open: "never"`). Never run `playwright show-report` in non-interactive commands.
+- **Clean up temporary specs**: Never leave `tests/_tmp_*.spec.ts` files behind (blocked by `npm run check:assets`).
 - **Flipbook selector rule**: In the 3D flipbook, only the currently open spread's pages are visible (for example, `#page-toc` is hidden after flipping away from pages 2–3). Navigate across chapters using `nav[aria-label="Chapter bookmarks"]` or return to Index before clicking `#page-toc` buttons.
-- **When finishing a feature**: Run `npm run lint` and `npm run test:e2e` to verify there are no regressions.

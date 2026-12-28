@@ -1,126 +1,124 @@
 import * as THREE from "three";
 
-export interface PortraitAccentsResult {
-  group: THREE.Group;
-  textures: THREE.Texture[];
-}
-
 /**
- * Creates a warm museum-matted portrait texture from the user's real avatar image
- * designed to drop cleanly onto the painting mesh of a real 3D picture frame GLB.
+ * Creates a warm-lit fine-art portrait photograph texture from the user's real avatar.jpg
+ * tailored specifically to Poly Haven's standing_picture_frame_01 artwork opening
+ * (physical aspect W/H = 0.6982, normalized UV [0..1]x[0..1]).
+ * Since the 3D frame already includes a real physical recessed passe-partout mat and glass pane,
+ * the portrait fills the opening edge-to-edge with subtle recessed edge shadows and warm
+ * directional Edison-lamp studio lighting so it blends seamlessly into Midnight Atelier.
  */
-export function createPortraitAvatarTexture(
+export function createTabletopAvatarTexture(
   avatarUrl: string,
   onReady?: () => void
 ): THREE.CanvasTexture {
-  const w = 640;
-  const h = 866; // matches 17:23 painting opening aspect ratio (~0.739)
+  const w = 700;
+  const h = 1000; // matches exact 0.1318 / 0.1888 = 0.6982 artwork opening of standing_picture_frame_01.glb
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
 
-  const drawMatBase = () => {
-    const matGrad = ctx.createLinearGradient(0, 0, w, h);
-    matGrad.addColorStop(0, "#c8bea8");
-    matGrad.addColorStop(0.5, "#bbb098");
-    matGrad.addColorStop(1, "#a69880");
-    ctx.fillStyle = matGrad;
+  const drawPaperBase = () => {
+    const base = ctx.createLinearGradient(0, 0, w, h);
+    base.addColorStop(0, "#cbc0af");
+    base.addColorStop(1, "#a79884");
+    ctx.fillStyle = base;
     ctx.fillRect(0, 0, w, h);
-
-    let seed = 9187;
-    const rand = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-    for (let i = 0; i < 2400; i++) {
-      const px = rand() * w;
-      const py = rand() * h;
-      ctx.fillStyle = rand() > 0.5 ? "rgba(255,250,240,0.07)" : "rgba(40,30,18,0.06)";
-      ctx.fillRect(px, py, 2, 1);
-    }
   };
 
-  drawMatBase();
+  drawPaperBase();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.flipY = true;
 
   const img = new Image();
   img.crossOrigin = "anonymous";
   img.onload = () => {
-    drawMatBase();
+    drawPaperBase();
 
-    // Clean gallery museum mat margin inside the sculpted 3D frame opening
-    const padX = 54;
-    const padTop = 58;
-    const padBottom = 66;
-    const winW = w - padX * 2;
-    const winH = h - padTop - padBottom;
-
-    ctx.save();
-    // Subtle beveled mat cut edge around portrait
-    ctx.fillStyle = "#8f826c";
-    ctx.fillRect(padX - 5, padTop - 5, winW + 10, winH + 10);
-    ctx.fillStyle = "#e6dfd0";
-    ctx.fillRect(padX - 2, padTop - 2, winW + 4, winH + 4);
-
-    ctx.beginPath();
-    ctx.rect(padX, padTop, winW, winH);
-    ctx.clip();
-
-    ctx.fillStyle = "#ddd5c5";
-    ctx.fillRect(padX, padTop, winW, winH);
-
-    // Cover-fit avatar nicely centered with headroom
+    // Cover-fit avatar full-bleed inside the real 3D physical mat opening
     const imgAspect = img.width / Math.max(img.height, 1);
-    const winAspect = winW / winH;
-    let drawW = winW;
-    let drawH = winH;
-    let drawX = padX;
-    let drawY = padTop;
+    const winAspect = w / h;
+    let drawW = w;
+    let drawH = h;
+    let drawX = 0;
+    let drawY = 0;
     if (imgAspect > winAspect) {
-      drawW = winH * imgAspect;
-      drawX = padX - (drawW - winW) * 0.5;
+      drawW = h * imgAspect;
+      drawX = -(drawW - w) * 0.5;
     } else {
-      drawH = winW / imgAspect;
-      drawY = padTop - (drawH - winH) * 0.1;
+      drawH = w / imgAspect;
+      drawY = -(drawH - h) * 0.16;
     }
-    ctx.drawImage(img, drawX, drawY, drawW, drawH);
 
-    // Warm atelier lighting integration so the studio white photo background feels naturally lit
+    // Tone down stark white studio background so the print feels naturally illuminated in a dark room
+    ctx.filter = "brightness(0.80) contrast(1.08) saturate(0.90)";
+    ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    ctx.filter = "none";
+
+    // Directional Midnight Atelier studio wash: warmer amber on left (toward Edison lamp),
+    // gently falling off into deeper cozy shadow toward the right corner of the desk
     ctx.globalCompositeOperation = "multiply";
-    const warmWash = ctx.createRadialGradient(
-      padX + winW * 0.5,
-      padTop + winH * 0.42,
-      winW * 0.15,
-      padX + winW * 0.5,
-      padTop + winH * 0.48,
-      winH * 0.72
-    );
-    warmWash.addColorStop(0, "#ddd3c2");
-    warmWash.addColorStop(0.62, "#c3b59e");
-    warmWash.addColorStop(1, "#907f66");
-    ctx.fillStyle = warmWash;
-    ctx.fillRect(padX, padTop, winW, winH);
+    const directionalLight = ctx.createLinearGradient(0, h * 0.15, w, h * 0.85);
+    directionalLight.addColorStop(0, "#eee0ca");
+    directionalLight.addColorStop(0.52, "#d8c6ae");
+    directionalLight.addColorStop(1, "#ad967d");
+    ctx.fillStyle = directionalLight;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle photographic vignette matching real matte fine-art print
+    const vignette = ctx.createRadialGradient(w * 0.46, h * 0.40, w * 0.24, w * 0.5, h * 0.5, h * 0.72);
+    vignette.addColorStop(0, "rgba(255, 252, 245, 1)");
+    vignette.addColorStop(0.75, "rgba(232, 222, 208, 1)");
+    vignette.addColorStop(1, "rgba(176, 158, 138, 1)");
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, w, h);
 
     ctx.globalCompositeOperation = "source-over";
-    const innerTopShadow = ctx.createLinearGradient(0, padTop, 0, padTop + 24);
-    innerTopShadow.addColorStop(0, "rgba(18, 11, 5, 0.36)");
-    innerTopShadow.addColorStop(1, "rgba(18, 11, 5, 0)");
-    ctx.fillStyle = innerTopShadow;
-    ctx.fillRect(padX, padTop, winW, 24);
 
-    ctx.restore();
+    // Real recessed mat bevel shadows cast along all 4 inner edges onto the photograph
+    const topShadow = ctx.createLinearGradient(0, 0, 0, 52);
+    topShadow.addColorStop(0, "rgba(16, 10, 4, 0.42)");
+    topShadow.addColorStop(1, "rgba(16, 10, 4, 0)");
+    ctx.fillStyle = topShadow;
+    ctx.fillRect(0, 0, w, 52);
 
-    // Subtle shadow cast by the sculpted 3D frame inner lip onto the mat board
-    const outerLipTop = ctx.createLinearGradient(0, 0, 0, 32);
-    outerLipTop.addColorStop(0, "rgba(12, 7, 3, 0.48)");
-    outerLipTop.addColorStop(1, "rgba(12, 7, 3, 0)");
-    ctx.fillStyle = outerLipTop;
-    ctx.fillRect(0, 0, w, 32);
+    const rightShadow = ctx.createLinearGradient(w, 0, w - 42, 0);
+    rightShadow.addColorStop(0, "rgba(16, 10, 4, 0.34)");
+    rightShadow.addColorStop(1, "rgba(16, 10, 4, 0)");
+    ctx.fillStyle = rightShadow;
+    ctx.fillRect(w - 42, 0, 42, h);
+
+    const leftShadow = ctx.createLinearGradient(0, 0, 22, 0);
+    leftShadow.addColorStop(0, "rgba(16, 10, 4, 0.22)");
+    leftShadow.addColorStop(1, "rgba(16, 10, 4, 0)");
+    ctx.fillStyle = leftShadow;
+    ctx.fillRect(0, 0, 22, h);
+
+    const bottomShadow = ctx.createLinearGradient(0, h, 0, h - 26);
+    bottomShadow.addColorStop(0, "rgba(16, 10, 4, 0.24)");
+    bottomShadow.addColorStop(1, "rgba(16, 10, 4, 0)");
+    ctx.fillStyle = bottomShadow;
+    ctx.fillRect(0, h - 26, w, 26);
+
+    // Delicate editorial signature strip at the bottom of the print
+    const captionBand = ctx.createLinearGradient(0, h - 130, 0, h);
+    captionBand.addColorStop(0, "rgba(18, 14, 10, 0)");
+    captionBand.addColorStop(1, "rgba(18, 14, 10, 0.44)");
+    ctx.fillStyle = captionBand;
+    ctx.fillRect(0, h - 130, w, 130);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(246, 236, 218, 0.92)";
+    ctx.font = "700 28px Georgia, serif";
+    ctx.fillText("LE BAO", w * 0.5, h - 64);
+    ctx.fillStyle = "rgba(226, 206, 174, 0.80)";
+    ctx.font = "600 13px 'Courier New', monospace";
+    ctx.fillText("SOFTWARE DEVELOPER", w * 0.5, h - 34);
 
     tex.needsUpdate = true;
     onReady?.();
@@ -128,145 +126,4 @@ export function createPortraitAvatarTexture(
   img.src = avatarUrl;
 
   return tex;
-}
-
-function createBrassPlaqueTexture(label: string): THREE.CanvasTexture {
-  const w = 768;
-  const h = 112;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d")!;
-
-  const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, "#4c3b23");
-  bg.addColorStop(0.32, "#7c6138");
-  bg.addColorStop(0.62, "#624c2b");
-  bg.addColorStop(1, "#3f301b");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-
-  for (let y = 0; y < h; y += 2) {
-    ctx.fillStyle = y % 4 === 0 ? "rgba(255, 232, 180, 0.05)" : "rgba(15, 10, 4, 0.08)";
-    ctx.fillRect(0, y, w, 1);
-  }
-
-  ctx.strokeStyle = "rgba(232, 198, 132, 0.65)";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(10, 10, w - 20, h - 20);
-
-  [
-    [28, h / 2],
-    [w - 28, h / 2],
-  ].forEach(([rx, ry]) => {
-    ctx.beginPath();
-    ctx.arc(rx, ry, 6, 0, Math.PI * 2);
-    ctx.fillStyle = "#b89352";
-    ctx.fill();
-    ctx.strokeStyle = "#2b1f0e";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  });
-
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = "700 32px Georgia, serif";
-  ctx.fillStyle = "rgba(20, 12, 4, 0.72)";
-  ctx.fillText(label, w / 2 + 1.5, h / 2 + 2);
-  ctx.fillStyle = "#f2dca8";
-  ctx.fillText(label, w / 2, h / 2);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-function createWallShadowTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d")!;
-  ctx.clearRect(0, 0, 256, 256);
-
-  ctx.save();
-  ctx.filter = "blur(18px)";
-  ctx.fillStyle = "rgba(4, 3, 2, 0.85)";
-  ctx.fillRect(36, 36, 184, 184);
-  ctx.restore();
-
-  return new THREE.CanvasTexture(canvas);
-}
-
-/**
- * Builds the soft brick-wall drop shadow behind the real 3D frame and
- * mounts an antique engraved brass nameplate directly underneath it.
- */
-export function createPortraitPlaqueAndShadow(
-  frameW: number,
-  frameH: number,
-  plaqueText = "LE BAO · SOFTWARE DEVELOPER"
-): PortraitAccentsResult {
-  const group = new THREE.Group();
-  const plaqueTex = createBrassPlaqueTexture(plaqueText);
-  const shadowTex = createWallShadowTexture();
-
-  // Soft cast wall drop shadow behind the 3D frame
-  const frameShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(frameW + 0.45, frameH + 0.48),
-    new THREE.MeshBasicMaterial({
-      map: shadowTex,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-    })
-  );
-  frameShadow.position.set(0.05, -0.06, -0.02);
-  group.add(frameShadow);
-
-  // Brass edge trim for nameplate
-  const goldTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xc9a35a,
-    roughness: 0.28,
-    metalness: 0.88,
-    envMapIntensity: 1.3,
-  });
-
-  const plaqueW = Math.min(frameW * 0.88, 1.56);
-  const plaqueH = 0.22;
-  const plaqueD = 0.036;
-  const plaqueY = -frameH / 2 - 0.21;
-
-  const plaqueShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(plaqueW + 0.2, plaqueH + 0.2),
-    new THREE.MeshBasicMaterial({
-      map: shadowTex,
-      transparent: true,
-      opacity: 0.62,
-      depthWrite: false,
-    })
-  );
-  plaqueShadow.position.set(0.02, plaqueY - 0.025, -0.015);
-  group.add(plaqueShadow);
-
-  const plaqueMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(plaqueW, plaqueH, plaqueD),
-    [
-      goldTrimMat,
-      goldTrimMat,
-      goldTrimMat,
-      goldTrimMat,
-      new THREE.MeshStandardMaterial({
-        map: plaqueTex,
-        roughness: 0.34,
-        metalness: 0.78,
-        envMapIntensity: 1.15,
-      }),
-      goldTrimMat,
-    ]
-  );
-  plaqueMesh.position.set(0, plaqueY, plaqueD / 2);
-  group.add(plaqueMesh);
-
-  return { group, textures: [plaqueTex, shadowTex] };
 }

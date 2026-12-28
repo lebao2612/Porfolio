@@ -8,10 +8,8 @@ import type { Locale } from "@/data/portfolio";
 import { getStudioContent, type StudioSectionId } from "@/data/studio";
 import LanguageToggle from "./LanguageToggle";
 import { attachGoldFoilDecalToBook } from "./createBookDecal";
-import {
-  createPortraitAvatarTexture,
-  createPortraitPlaqueAndShadow,
-} from "./createPortraitFrame";
+import { createTabletopAvatarTexture } from "./createPortraitFrame";
+import { createAtelierRoom } from "./createAtelierRoom";
 import { createWindowRainSystem } from "./createRainEffects";
 import {
   createHandPickupController,
@@ -30,16 +28,19 @@ interface Studio3DSceneProps {
 }
 
 const FALLBACK_ANCHORS: Record<StudioSectionId, { x: number; y: number }> = {
-  achievements: { x: 25, y: 26 },
-  journey: { x: 85, y: 38 },
-  book: { x: 51, y: 56 },
+  achievements: { x: 26, y: 26 },
+  journey: { x: 74, y: 36 },
+  book: { x: 50, y: 56 },
 };
 
-// Real wooden_table_02 top surface is normalized to y = 0 (width ~8.2, depth ~4.8)
+// Real wooden_table_02 top surface is normalized to y = 0 (width ~8.3, depth ~4.8)
+// Balanced 5-object desk composition:
+//   Far-Left: Pipe Lamp (-3.16, -0.92) <-> Far-Right: Tabletop Portrait Frame (+2.96, -0.82)
+//   Interactive triangle: Trophy (-1.62, -0.34) — Book (-0.08, +0.48) — Compass (+1.58, -0.26)
 const OBJECT_POSITIONS: Record<StudioSectionId, THREE.Vector3> = {
-  achievements: new THREE.Vector3(-1.68, 0, -0.28),
-  journey: new THREE.Vector3(2.38, 0, -0.18),
-  book: new THREE.Vector3(0.06, 0, 0.46),
+  achievements: new THREE.Vector3(-1.62, 0, -0.34),
+  journey: new THREE.Vector3(1.58, 0, -0.26),
+  book: new THREE.Vector3(-0.08, 0, 0.48),
 };
 
 THREE.Cache.enabled = true;
@@ -50,8 +51,12 @@ const MODEL_PATHS = {
   compass: "/models/seadogs_compass.glb",
   lamp: "/models/industrial_pipe_lamp.glb",
   book: "/models/notebook.glb",
-  frame: "/models/picture_frame_1520_dimensions.glb",
+  frame: "/models/standing_picture_frame_01.glb",
   hands: "/models/fps_arms.glb?v=2",
+  encyclopedias: "/models/book_encyclopedia_set.glb",
+  vintageBooks: "/models/book_set_vintage.glb",
+  vintageCamera: "/models/vintage_camera.glb",
+  pottedPlant: "/models/potted_plant_04.glb",
 } as const;
 
 function createGlowParticleTexture(): THREE.CanvasTexture {
@@ -88,54 +93,6 @@ function createSoftHaloTexture(innerHex: string): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-/**
- * Builds a true 180-degree semicircular cylindrical room arc facing inward toward the viewer.
- * alpha runs from -arcAngle/2 (left wall) to +arcAngle/2 (right wall), u runs 0 -> 1 left-to-right.
- */
-function createRoom180CylinderGeometry(
-  radius: number,
-  height: number,
-  arcAngle: number,
-  radialSegments = 72
-): THREE.BufferGeometry {
-  const geo = new THREE.BufferGeometry();
-  const halfH = height * 0.5;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  for (let i = 0; i <= radialSegments; i++) {
-    const u = i / radialSegments;
-    const alpha = (u - 0.5) * arcAngle; // -arc/2 (left) -> +arc/2 (right)
-    const x = radius * Math.sin(alpha);
-    const z = -radius * Math.cos(alpha);
-
-    // Bottom vertex (v = 0)
-    positions.push(x, -halfH, z);
-    uvs.push(u, 0);
-
-    // Top vertex (v = 1)
-    positions.push(x, halfH, z);
-    uvs.push(u, 1);
-  }
-
-  for (let i = 0; i < radialSegments; i++) {
-    const b0 = i * 2;
-    const t0 = b0 + 1;
-    const b1 = b0 + 2;
-    const t1 = b0 + 3;
-    // Winding order facing INWARD (+Z toward viewer at origin): (b1 - b0) x (t0 - b0) = (+X) x (+Y) = +Z
-    indices.push(b0, b1, t0);
-    indices.push(b1, t1, t0);
-  }
-
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
 }
 
 function createStudioBackdropDome(): THREE.Mesh {
@@ -380,7 +337,7 @@ export default function Studio3DScene({
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
     renderer.setPixelRatio(
-      isSoftwareWebGL ? 0.65 : Math.min(window.devicePixelRatio || 1, 2)
+      isSoftwareWebGL ? 0.5 : Math.min(window.devicePixelRatio || 1, 2)
     );
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
@@ -411,22 +368,14 @@ export default function Studio3DScene({
     const texturesToDispose: THREE.Texture[] = [];
     let isDisposed = false;
 
-    // 1. Midnight Atelier 180-Degree Semicircular Panoramic Room (True Human-Eye Wraparound)
+    // 1. True 90-Degree Architectural 3D Midnight Atelier Loft Room
+    //    (Orthogonal red-brick PBR walls, twin built-in dark walnut floor-to-ceiling bookcases,
+    //     real 3D matte-black steel industrial loft windows on left + flat rain/lightning shader)
     const backdropDome = createStudioBackdropDome();
     scene.add(backdropDome);
 
     const maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 16);
     const texLoader = new THREE.TextureLoader();
-    const roomTex = texLoader.load("/assets/atelier-panorama-180.webp", () => {
-      if (!isDisposed && isSoftwareWebGL) {
-        renderer.render(scene, camera);
-      }
-    });
-    roomTex.colorSpace = THREE.SRGBColorSpace;
-    roomTex.anisotropy = maxAnisotropy;
-    roomTex.minFilter = THREE.LinearMipmapLinearFilter;
-    roomTex.magFilter = THREE.LinearFilter;
-    texturesToDispose.push(roomTex);
 
     const cityTex = texLoader.load("/assets/city-skyline-night.webp", () => {
       if (!isDisposed && isSoftwareWebGL) {
@@ -437,68 +386,28 @@ export default function Studio3DScene({
     cityTex.anisotropy = maxAnisotropy;
     texturesToDispose.push(cityTex);
 
-    // True 180-degree cylindrical room centered right around the viewer's seated head position
-    const ROOM_RADIUS = 10.2;
-    const ROOM_HEIGHT = 11.4;
-    const ROOM_ARC_ANGLE = THREE.MathUtils.degToRad(176); // ~180 deg front semicircle (-88° to +88°)
-
     const roomWallGroup = new THREE.Group();
-    roomWallGroup.position.set(0, 0.85, baseCamPos.z);
     scene.add(roomWallGroup);
 
-    // 3-layer outdoor rainy night scene behind the alpha-cutout left windows (u in [0 .. 0.34])
+    const atelierRoom = createAtelierRoom({
+      texLoader,
+      maxAnisotropy,
+      lowPolyMode: isSoftwareWebGL,
+    });
+    texturesToDispose.push(...atelierRoom.textures);
+    roomWallGroup.add(atelierRoom.group);
+
+    // Flat 90-degree outdoor rainy night shader mounted directly behind the real 3D left steel mullions
     const windowRainSystem = createWindowRainSystem({
-      roomRadius: ROOM_RADIUS,
-      roomHeight: ROOM_HEIGHT,
-      windowAlphaStart: -0.5 * ROOM_ARC_ANGLE,
-      windowAlphaEnd: (0.34 - 0.5) * ROOM_ARC_ANGLE,
+      ...atelierRoom.windowConfig,
       cityTexture: cityTex,
     });
     roomWallGroup.add(windowRainSystem.group);
 
-    const roomBackdropMat = new THREE.MeshBasicMaterial({
-      map: roomTex,
-      color: 0xdad2c7,
-      fog: false,
-      transparent: true,
-      side: THREE.DoubleSide,
-    });
-    const roomBackdrop = new THREE.Mesh(
-      createRoom180CylinderGeometry(ROOM_RADIUS, ROOM_HEIGHT, ROOM_ARC_ANGLE, 72),
-      roomBackdropMat
-    );
-    roomBackdrop.renderOrder = 0;
-    roomWallGroup.add(roomBackdrop);
-
-    const baseWallColor = new THREE.Color(0xdad2c7);
-    const stormWallColor = new THREE.Color(0xdbe8ff);
     const baseWindowLightColor = new THREE.Color(0x6e98f0);
     const stormWindowLightColor = new THREE.Color(0xc2dcff);
 
-    // Real 3D picture frame anchor mounted flush & tangent on the bare brick center wall (u = 0.5286)
-    const portraitU = 0.5286;
-    const portraitAlpha = (portraitU - 0.5) * ROOM_ARC_ANGLE;
-    const portraitR = ROOM_RADIUS - 0.16;
-
-    const portraitAnchor = new THREE.Group();
-    portraitAnchor.position.set(
-      portraitR * Math.sin(portraitAlpha),
-      1.0,
-      -portraitR * Math.cos(portraitAlpha)
-    );
-    portraitAnchor.rotation.y = -portraitAlpha;
-    roomWallGroup.add(portraitAnchor);
-
-    // Warm overhead museum picture light grazing the 3D ornate frame & brass nameplate
-    const portraitLight = new THREE.PointLight(0xffd79a, 1.55, 5.6, 1.8);
-    portraitLight.position.set(
-      (portraitR - 1.1) * Math.sin(portraitAlpha),
-      2.48,
-      -(portraitR - 1.1) * Math.cos(portraitAlpha)
-    );
-    roomWallGroup.add(portraitLight);
-
-    let maxYawRad = THREE.MathUtils.degToRad(55);
+    let maxYawRad = THREE.MathUtils.degToRad(44);
     let currentHFovRad = THREE.MathUtils.degToRad(58);
     let basePitchRad = Math.atan2(
       baseCamTarget.y - baseCamPos.y,
@@ -520,16 +429,13 @@ export default function Studio3DScene({
       }
       camera.updateProjectionMatrix();
 
-      // Keep the 180-degree room cylinder centered on the viewer's seat
-      roomWallGroup.position.set(0, 0.85, baseCamPos.z);
-
-      // Limit total left-to-right viewing sweep cleanly to ~120° in front (-60° to +60°)
-      const VIEW_SWEEP_ANGLE = THREE.MathUtils.degToRad(120);
+      // Limit total left-to-right viewing sweep cleanly inside the real 90-degree room (~138° total)
+      const VIEW_SWEEP_ANGLE = THREE.MathUtils.degToRad(138);
       const vFovRad = THREE.MathUtils.degToRad(camera.fov);
       currentHFovRad = 2 * Math.atan(Math.tan(vFovRad * 0.5) * aspect);
-      const roomBoundYaw = Math.max(0.18, ROOM_ARC_ANGLE * 0.5 - currentHFovRad * 0.5 - 0.03);
+      const roomBoundYaw = THREE.MathUtils.degToRad(52);
       const sweepYaw = Math.max(
-        THREE.MathUtils.degToRad(16),
+        THREE.MathUtils.degToRad(24),
         VIEW_SWEEP_ANGLE * 0.5 - currentHFovRad * 0.5
       );
       maxYawRad = Math.min(roomBoundYaw, sweepYaw);
@@ -769,6 +675,28 @@ export default function Studio3DScene({
     // =========================================================================
     const loader = new GLTFLoader();
     let loadedCounter = 0;
+    let roomPropsTriggered = false;
+    const triggerRoomPropsLoad = () => {
+      if (roomPropsTriggered || isDisposed) return;
+      roomPropsTriggered = true;
+      loader.load(MODEL_PATHS.vintageBooks, (gltf) => {
+        if (isDisposed) return;
+        atelierRoom.populateVintageBooks(gltf.scene);
+      });
+      loader.load(MODEL_PATHS.encyclopedias, (gltf) => {
+        if (isDisposed) return;
+        atelierRoom.populateEncyclopedias(gltf.scene);
+      });
+      loader.load(MODEL_PATHS.vintageCamera, (gltf) => {
+        if (isDisposed) return;
+        atelierRoom.populateVintageCameras(gltf.scene);
+      });
+      loader.load(MODEL_PATHS.pottedPlant, (gltf) => {
+        if (isDisposed) return;
+        atelierRoom.populatePlants(gltf.scene);
+      });
+    };
+
     const markLoaded = () => {
       loadedCounter += 1;
       if (isSoftwareWebGL) {
@@ -776,6 +704,10 @@ export default function Studio3DScene({
       }
       if (!isDisposed) {
         setModelsLoadedCount(loadedCounter);
+      }
+      if (loadedCounter >= 6) {
+        // Load background bookcase props right after the 6 hero desk models are ready
+        triggerRoomPropsLoad();
       }
     };
 
@@ -800,12 +732,6 @@ export default function Studio3DScene({
       () => markLoaded()
     );
 
-    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
-    loader.load(MODEL_PATHS.hands, (gltf) => {
-      if (isDisposed) return;
-      handPickup.attachModel(gltf.scene);
-    });
-
     // 4b. FIFA Club World Cup Trophy (OBJ 1: Achievements — optimized 16K-tri golden orbital trophy)
     loader.load(
       MODEL_PATHS.trophy,
@@ -827,12 +753,6 @@ export default function Studio3DScene({
       undefined,
       () => markLoaded()
     );
-
-    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
-    loader.load(MODEL_PATHS.hands, (gltf) => {
-      if (isDisposed) return;
-      handPickup.attachModel(gltf.scene);
-    });
 
     // 4c. Real Seadogs Antique Brass Compass (OBJ 2: Journey & Notes)
     loader.load(
@@ -856,12 +776,6 @@ export default function Studio3DScene({
       () => markLoaded()
     );
 
-    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
-    loader.load(MODEL_PATHS.hands, (gltf) => {
-      if (isDisposed) return;
-      handPickup.attachModel(gltf.scene);
-    });
-
     // 4d. Real Industrial Pipe Lamp with Glowing Edison Bulb (Back-Left of Desk)
     loader.load(
       MODEL_PATHS.lamp,
@@ -869,7 +783,7 @@ export default function Studio3DScene({
         if (isDisposed) return;
         const lampObj = gltf.scene;
         fitModelToGround(lampObj, 1.95, false);
-        lampObj.position.set(-3.12, 0, -0.88);
+        lampObj.position.set(-3.16, 0, -0.92);
         lampObj.rotation.y = 0.62;
 
         // Prevent the lampshade mesh from self-occluding its own SpotLight beam,
@@ -889,7 +803,7 @@ export default function Studio3DScene({
 
         // Grounded ambient occlusion shadow underneath the heavy cast-iron lamp base
         const lampContactShadow = createContactShadow(1.15, 1.15, 0.82);
-        lampContactShadow.position.set(-3.12, 0.0025, -0.88);
+        lampContactShadow.position.set(-3.16, 0.0025, -0.92);
         scene.add(lampContactShadow);
 
         // Light up the real Edison glass bulb + add glowing tungsten filament core & soft bloom sprite
@@ -956,12 +870,6 @@ export default function Studio3DScene({
       () => markLoaded()
     );
 
-    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
-    loader.load(MODEL_PATHS.hands, (gltf) => {
-      if (isDisposed) return;
-      handPickup.attachModel(gltf.scene);
-    });
-
     // 4e. Real Scanned Leather Book (notebook.glb) + Gold-Foil "BAO LE" Decal
     loader.load(
       MODEL_PATHS.book,
@@ -987,19 +895,13 @@ export default function Studio3DScene({
       () => markLoaded()
     );
 
-    // 4g. Rigged 1st-Person POV Gloved Arms (cached silently in background; hidden until click pickup)
-    loader.load(MODEL_PATHS.hands, (gltf) => {
-      if (isDisposed) return;
-      handPickup.attachModel(gltf.scene);
-    });
-
-    // 4f. Real 3D Sculpted Picture Frame (picture_frame_1520_dimensions.glb) with user's avatar.jpg
-    const portraitAvatarTex = createPortraitAvatarTexture("/assets/avatar.jpg", () => {
+    // 4f. Real Poly Haven 3D Tabletop Picture Frame (right desk corner) displaying user's avatar.jpg
+    const tabletopAvatarTex = createTabletopAvatarTexture("/assets/avatar.jpg", () => {
       if (!isDisposed && isSoftwareWebGL) {
         renderer.render(scene, camera);
       }
     });
-    texturesToDispose.push(portraitAvatarTex);
+    texturesToDispose.push(tabletopAvatarTex);
 
     loader.load(
       MODEL_PATHS.frame,
@@ -1007,48 +909,58 @@ export default function Studio3DScene({
         if (isDisposed) return;
         const frameObj = gltf.scene;
 
-        // Compute bounds & normalize height cleanly to ~1.84 units hanging flush on the brick wall
-        const rawBox = new THREE.Box3().setFromObject(frameObj);
-        const rawSize = rawBox.getSize(new THREE.Vector3());
-        const scale = 1.84 / Math.max(rawSize.y, 0.001);
-        frameObj.scale.multiplyScalar(scale);
-        frameObj.updateMatrixWorld(true);
+        // Poly Haven standing_picture_frame_01 already sits flush at y=0 (both front wood base & easel foot)
+        fitModelToGround(frameObj, 1.24, false);
 
-        const scaledBox = new THREE.Box3().setFromObject(frameObj);
-        const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
-        const scaledSize = scaledBox.getSize(new THREE.Vector3());
-        frameObj.position.set(-scaledCenter.x, -scaledCenter.y, -scaledBox.min.z);
+        const frameAnchor = new THREE.Group();
+        // Right desk corner mirroring the far-left pipe lamp, visible cleanly on both 1440x900 and 21:9 ultrawide
+        frameAnchor.position.set(2.78, 0, -0.78);
+        // Model front faces +X -> -PI/2 faces viewer (+Z), extra -0.38 rad angles it gracefully inward from right corner
+        frameAnchor.rotation.y = -Math.PI / 2 - 0.38;
+        frameAnchor.add(frameObj);
 
-        // Swap the built-in painting mesh texture with user's real avatar.jpg
+        // Configure Poly Haven's 3 authentic PBR sub-materials: dark wood + physical mat, recessed artwork, & clear glass pane
         frameObj.traverse((child) => {
           if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
-            const isPainting =
-              child.name.toLowerCase().includes("painting") ||
-              child.material.name === "aiStandardSurface1";
-            if (isPainting) {
-              child.material.map = portraitAvatarTex;
+            const matName = child.material.name.toLowerCase();
+            if (matName.includes("artwork")) {
+              child.material.map = tabletopAvatarTex;
               child.material.normalMap = null;
-              child.material.color.setHex(0xd4cab9);
-              child.material.metalness = 0.02;
-              child.material.roughness = 0.55;
-              child.material.envMapIntensity = 0.35;
+              child.material.color.setHex(0xffffff);
+              child.material.metalness = 0.0;
+              child.material.roughness = 0.62;
+              child.material.envMapIntensity = 0.22;
+              child.material.needsUpdate = true;
+            } else if (matName.includes("glass")) {
+              child.castShadow = false;
+              child.receiveShadow = false;
+              child.material.map = null;
+              child.material.color.setHex(0xfff6e8);
+              child.material.transparent = true;
+              child.material.opacity = 0.11;
+              child.material.roughness = 0.08;
+              child.material.metalness = 0.14;
+              child.material.envMapIntensity = 0.95;
+              child.material.depthWrite = false;
               child.material.needsUpdate = true;
             } else {
-              // Sculpted 3D frame molding: let warm overhead gallery light highlight its PBR carvings
-              child.material.envMapIntensity = 1.25;
+              // Dark wood moulding, real 3D physical ivory mat & brass back hinges
+              child.material.color.setHex(0xd4cabd);
+              child.material.envMapIntensity = 0.68;
+              child.material.needsUpdate = true;
             }
           }
         });
 
-        portraitAnchor.add(frameObj);
+        // Grounded two-part contact shadow attached directly inside frameAnchor
+        const frontEdgeShadow = createContactShadow(0.30, 1.06, 0.88);
+        frontEdgeShadow.position.set(0.18, 0.0028, 0);
+        frameAnchor.add(frontEdgeShadow);
+        const easelFootprintShadow = createContactShadow(0.86, 1.12, 0.64);
+        easelFootprintShadow.position.set(-0.04, 0.002, 0);
+        frameAnchor.add(easelFootprintShadow);
 
-        const plaqueAccents = createPortraitPlaqueAndShadow(
-          scaledSize.x,
-          scaledSize.y,
-          "LE BAO · SOFTWARE DEVELOPER"
-        );
-        texturesToDispose.push(...plaqueAccents.textures);
-        portraitAnchor.add(plaqueAccents.group);
+        scene.add(frameAnchor);
 
         markLoaded();
       },
@@ -1321,551 +1233,545 @@ export default function Studio3DScene({
           } else {
             isLoopRunning = false;
           }
-        }, 260);
-      } else {
-        rafId = window.requestAnimationFrame(animate);
-      }
+      }, 420);
+} else {
+  rafId = window.requestAnimationFrame(animate);
+}
     };
 
-    const animate = () => {
-      if (isDisposed || !isActiveRef.current) {
-        isLoopRunning = false;
-        return;
-      }
-      isLoopRunning = true;
-      const nowMs = performance.now();
+const animate = () => {
+  if (isDisposed || !isActiveRef.current) {
+    isLoopRunning = false;
+    return;
+  }
+  isLoopRunning = true;
+  const nowMs = performance.now();
 
-      const dt = Math.min((nowMs - prevTime) / 1000, 0.05);
-      prevTime = nowMs;
-      const t = (nowMs - startTime) / 1000;
-      const activeHover = hoveredRef.current;
-      const activeEnter = enteringRef.current;
+  const dt = Math.min((nowMs - prevTime) / 1000, 0.05);
+  prevTime = nowMs;
+  const t = (nowMs - startTime) / 1000;
+  const activeHover = hoveredRef.current;
+  const activeEnter = enteringRef.current;
 
-      // Keep target yaw clamped if viewport was resized
-      dragAngleTarget.yaw = THREE.MathUtils.clamp(dragAngleTarget.yaw, -maxYawRad, maxYawRad);
+  // Keep target yaw clamped if viewport was resized
+  dragAngleTarget.yaw = THREE.MathUtils.clamp(dragAngleTarget.yaw, -maxYawRad, maxYawRad);
 
-      // Damped mouse hover parallax + true human-eye spherical yaw/pitch rotation (180° arc)
-      parallaxCurrent.x += (parallaxTarget.x - parallaxCurrent.x) * 0.055;
-      parallaxCurrent.y += (parallaxTarget.y - parallaxCurrent.y) * 0.055;
-      dragAngleCurrent.yaw += (dragAngleTarget.yaw - dragAngleCurrent.yaw) * 0.1;
-      dragAngleCurrent.pitch += (dragAngleTarget.pitch - dragAngleCurrent.pitch) * 0.1;
+  // Damped mouse hover parallax + true human-eye spherical yaw/pitch rotation (180° arc)
+  parallaxCurrent.x += (parallaxTarget.x - parallaxCurrent.x) * 0.055;
+  parallaxCurrent.y += (parallaxTarget.y - parallaxCurrent.y) * 0.055;
+  dragAngleCurrent.yaw += (dragAngleTarget.yaw - dragAngleCurrent.yaw) * 0.1;
+  dragAngleCurrent.pitch += (dragAngleTarget.pitch - dragAngleCurrent.pitch) * 0.1;
 
-      const pickupState = handPickup.isActive()
-        ? handPickup.update(nowMs, camera, currentCamTarget)
-        : { active: false, progress: 0, sectionId: null as StudioSectionId | null };
+  const pickupState = handPickup.isActive()
+    ? handPickup.update(nowMs, camera, currentCamTarget)
+    : { active: false, progress: 0, sectionId: null as StudioSectionId | null };
 
-      if (pickupState.active) {
-        // Hand pickup choreography drives camera lean-in and held object directly
-      } else if (activeEnter) {
-        const focusWorld = OBJECT_POSITIONS[activeEnter];
-        const desiredCam = new THREE.Vector3(
-          focusWorld.x * 0.8,
-          1.45,
-          focusWorld.z + 2.25
-        );
-        const desiredLook = new THREE.Vector3(focusWorld.x, 0.45, focusWorld.z);
-        camera.position.lerp(desiredCam, 0.09);
-        currentCamTarget.lerp(desiredLook, 0.11);
-      } else {
-        const totalYaw = THREE.MathUtils.clamp(
-          dragAngleCurrent.yaw + parallaxCurrent.x * 0.045,
-          -maxYawRad,
-          maxYawRad
-        );
-        const totalPitch = basePitchRad + dragAngleCurrent.pitch + parallaxCurrent.y * 0.025;
+  if (pickupState.active) {
+    // Hand pickup choreography drives camera lean-in and held object directly
+  } else if (activeEnter) {
+    const focusWorld = OBJECT_POSITIONS[activeEnter];
+    const desiredCam = new THREE.Vector3(
+      focusWorld.x * 0.8,
+      1.45,
+      focusWorld.z + 2.25
+    );
+    const desiredLook = new THREE.Vector3(focusWorld.x, 0.45, focusWorld.z);
+    camera.position.lerp(desiredCam, 0.09);
+    currentCamTarget.lerp(desiredLook, 0.11);
+  } else {
+    const totalYaw = THREE.MathUtils.clamp(
+      dragAngleCurrent.yaw + parallaxCurrent.x * 0.045,
+      -maxYawRad,
+      maxYawRad
+    );
+    const totalPitch = basePitchRad + dragAngleCurrent.pitch + parallaxCurrent.y * 0.025;
 
-        // Subtle seated neck-pivot arc + true spherical eye gaze direction
-        // (0.46 horizontal head lean makes outdoor city & rain parallax behind window mullions unmistakably 3D!)
-        const desiredCam = new THREE.Vector3(
-          baseCamPos.x + Math.sin(totalYaw) * 0.46,
-          baseCamPos.y,
-          baseCamPos.z + (1 - Math.cos(totalYaw)) * 0.22
-        );
-        const gazeX = Math.sin(totalYaw) * Math.cos(totalPitch);
-        const gazeY = Math.sin(totalPitch);
-        const gazeZ = -Math.cos(totalYaw) * Math.cos(totalPitch);
-        const desiredLook = new THREE.Vector3(
-          desiredCam.x + gazeX * 6.5,
-          desiredCam.y + gazeY * 6.5,
-          desiredCam.z + gazeZ * 6.5
-        );
+    // Subtle seated neck-pivot arc + true spherical eye gaze direction
+    // (0.46 horizontal head lean makes outdoor city & rain parallax behind window mullions unmistakably 3D!)
+    const desiredCam = new THREE.Vector3(
+      baseCamPos.x + Math.sin(totalYaw) * 0.46,
+      baseCamPos.y,
+      baseCamPos.z + (1 - Math.cos(totalYaw)) * 0.22
+    );
+    const gazeX = Math.sin(totalYaw) * Math.cos(totalPitch);
+    const gazeY = Math.sin(totalPitch);
+    const gazeZ = -Math.cos(totalYaw) * Math.cos(totalPitch);
+    const desiredLook = new THREE.Vector3(
+      desiredCam.x + gazeX * 6.5,
+      desiredCam.y + gazeY * 6.5,
+      desiredCam.z + gazeZ * 6.5
+    );
 
-        camera.position.lerp(desiredCam, 0.14);
-        currentCamTarget.lerp(desiredLook, 0.16);
-      }
-      camera.lookAt(currentCamTarget);
+    camera.position.lerp(desiredCam, 0.14);
+    currentCamTarget.lerp(desiredLook, 0.16);
+  }
+  camera.lookAt(currentCamTarget);
 
-      // Subtle living flicker on the Edison filament bulb, warm desk lamp light & shadow key
-      const flicker = Math.sin(t * 7.5) * 0.18 + Math.sin(t * 2.1) * 0.22;
-      pipeLampLight.intensity = 7.8 + flicker * 0.55;
-      lampShadowLight.intensity = 1.72 + flicker * 0.08;
-      if (lampGlowSprite) {
-        const s = 0.68 + flicker * 0.06;
-        lampGlowSprite.scale.set(s, s, 1);
-      }
+  // Subtle living flicker on the Edison filament bulb, warm desk lamp light & shadow key
+  const flicker = Math.sin(t * 7.5) * 0.18 + Math.sin(t * 2.1) * 0.22;
+  pipeLampLight.intensity = 7.8 + flicker * 0.55;
+  lampShadowLight.intensity = 1.72 + flicker * 0.08;
+  if (lampGlowSprite) {
+    const s = 0.68 + flicker * 0.06;
+    lampGlowSprite.scale.set(s, s, 1);
+  }
 
-      // Dynamic hover spotlight glides smoothly over active artifact
-      const spotlightTargetId = pickupState.sectionId ?? activeHover;
-      if (spotlightTargetId) {
-        const targetPos = OBJECT_POSITIONS[spotlightTargetId];
-        hoverSpotlight.position.lerp(
-          new THREE.Vector3(targetPos.x, 2.05, targetPos.z + 0.35),
-          0.12
-        );
-        hoverSpotlight.intensity += (6.5 - hoverSpotlight.intensity) * 0.12;
-        hoverSpotlight.color.setHex(
-          spotlightTargetId === "journey"
-            ? 0xb4c2ff
-            : spotlightTargetId === "book"
-              ? 0x86f0c6
-              : 0xffe0a3
-        );
-      } else {
-        hoverSpotlight.intensity += (0 - hoverSpotlight.intensity) * 0.08;
-      }
+  // Dynamic hover spotlight glides smoothly over active artifact
+  const spotlightTargetId = pickupState.sectionId ?? activeHover;
+  if (spotlightTargetId) {
+    const targetPos = OBJECT_POSITIONS[spotlightTargetId];
+    hoverSpotlight.position.lerp(
+      new THREE.Vector3(targetPos.x, 2.05, targetPos.z + 0.35),
+      0.12
+    );
+    hoverSpotlight.intensity += (6.5 - hoverSpotlight.intensity) * 0.12;
+    hoverSpotlight.color.setHex(
+      spotlightTargetId === "journey"
+        ? 0xb4c2ff
+        : spotlightTargetId === "book"
+          ? 0x86f0c6
+          : 0xffe0a3
+    );
+  } else {
+    hoverSpotlight.intensity += (0 - hoverSpotlight.intensity) * 0.08;
+  }
 
-      // OBJ 1: Championship Trophy (subtle tactile lift & gleam on hover; handPickup takes over on click)
-      const achActive = activeHover === "achievements" || activeEnter === "achievements";
-      if (pickupState.sectionId !== "achievements") {
-        achFloat.position.y += ((achActive ? 0.2 : 0) - achFloat.position.y) * 0.1;
-        achFloat.rotation.y += dt * (achActive ? 0.48 : 0.0);
-        achContactShadow.material.opacity += ((achActive ? 0.3 : 0.74) - achContactShadow.material.opacity) * 0.1;
-      }
-      achHalo.mat.opacity += ((achActive ? 0.65 : 0.14) - achHalo.mat.opacity) * 0.1;
+  // OBJ 1: Championship Trophy (subtle tactile lift & gleam on hover; handPickup takes over on click)
+  const achActive = activeHover === "achievements" || activeEnter === "achievements";
+  if (pickupState.sectionId !== "achievements") {
+    achFloat.position.y += ((achActive ? 0.2 : 0) - achFloat.position.y) * 0.1;
+    achFloat.rotation.y += dt * (achActive ? 0.48 : 0.0);
+    achContactShadow.material.opacity += ((achActive ? 0.3 : 0.74) - achContactShadow.material.opacity) * 0.1;
+  }
+  achHalo.mat.opacity += ((achActive ? 0.65 : 0.14) - achHalo.mat.opacity) * 0.1;
 
-      // OBJ 2: Seadogs Compass (real needle magnetic sway + gentle tilt & lid open on hover)
-      const journeyActive = activeHover === "journey" || activeEnter === "journey";
-      if (pickupState.sectionId !== "journey") {
-        compassFloat.position.y += ((journeyActive ? 0.24 : 0) - compassFloat.position.y) * 0.1;
-        compassFloat.rotation.x += ((journeyActive ? 0.2 : 0) - compassFloat.rotation.x) * 0.1;
-        journeyContactShadow.material.opacity += ((journeyActive ? 0.28 : 0.72) - journeyContactShadow.material.opacity) * 0.1;
-      }
-      if (compassNeedleNode) {
-        compassNeedleNode.rotation.y = journeyActive
-          ? compassNeedleNode.rotation.y + dt * 3.4
-          : Math.sin(t * 1.4) * 0.16 + Math.sin(t * 0.5) * 0.08;
-      }
-      if (compassLidNode) {
-        const targetLid = journeyActive ? compassLidBaseRotX - 0.16 : compassLidBaseRotX;
-        compassLidNode.rotation.x += (targetLid - compassLidNode.rotation.x) * 0.1;
-      }
-      journeyHalo.mat.opacity += ((journeyActive ? 0.68 : 0.14) - journeyHalo.mat.opacity) * 0.1;
+  // OBJ 2: Seadogs Compass (real needle magnetic sway + gentle tilt & lid open on hover)
+  const journeyActive = activeHover === "journey" || activeEnter === "journey";
+  if (pickupState.sectionId !== "journey") {
+    compassFloat.position.y += ((journeyActive ? 0.24 : 0) - compassFloat.position.y) * 0.1;
+    compassFloat.rotation.x += ((journeyActive ? 0.2 : 0) - compassFloat.rotation.x) * 0.1;
+    journeyContactShadow.material.opacity += ((journeyActive ? 0.28 : 0.72) - journeyContactShadow.material.opacity) * 0.1;
+  }
+  if (compassNeedleNode) {
+    compassNeedleNode.rotation.y = journeyActive
+      ? compassNeedleNode.rotation.y + dt * 3.4
+      : Math.sin(t * 1.4) * 0.16 + Math.sin(t * 0.5) * 0.08;
+  }
+  if (compassLidNode) {
+    const targetLid = journeyActive ? compassLidBaseRotX - 0.16 : compassLidBaseRotX;
+    compassLidNode.rotation.x += (targetLid - compassLidNode.rotation.x) * 0.1;
+  }
+  journeyHalo.mat.opacity += ((journeyActive ? 0.68 : 0.14) - journeyHalo.mat.opacity) * 0.1;
 
-      // BOOK: Real Leather Notebook (lifts cleanly above tabletop & tilts gracefully toward viewer on hover)
-      const bookActive = activeHover === "book" || activeEnter === "book";
-      if (pickupState.sectionId !== "book") {
-        bookFloat.position.y += ((bookActive ? 0.44 : 0) - bookFloat.position.y) * 0.1;
-        const targetBookPitch = bookActive ? 0.22 : 0;
-        bookAssembly.rotation.x += (targetBookPitch - bookAssembly.rotation.x) * 0.1;
-        bookContactShadow.material.opacity += ((bookActive ? 0.26 : 0.84) - bookContactShadow.material.opacity) * 0.1;
-      }
-      bookHalo.mat.opacity += ((bookActive ? 0.72 : 0.16) - bookHalo.mat.opacity) * 0.1;
+  // BOOK: Real Leather Notebook (lifts cleanly above tabletop & tilts gracefully toward viewer on hover)
+  const bookActive = activeHover === "book" || activeEnter === "book";
+  if (pickupState.sectionId !== "book") {
+    bookFloat.position.y += ((bookActive ? 0.44 : 0) - bookFloat.position.y) * 0.1;
+    const targetBookPitch = bookActive ? 0.22 : 0;
+    bookAssembly.rotation.x += (targetBookPitch - bookAssembly.rotation.x) * 0.1;
+    bookContactShadow.material.opacity += ((bookActive ? 0.26 : 0.84) - bookContactShadow.material.opacity) * 0.1;
+  }
+  bookHalo.mat.opacity += ((bookActive ? 0.72 : 0.16) - bookHalo.mat.opacity) * 0.1;
 
-      // Update refractive rain-on-glass shader + dual-depth outdoor 3D rain + occasional storm lightning
-      const rainTelemetry = windowRainSystem.update(t, camera.position, roomWallGroup.position);
-      const flash = rainTelemetry.flashIntensity;
-      // Realistic 3D cool blue-white lightning light spill through the left window onto the desk, lamp, trophy & walls!
-      windowCoolLight.intensity = 0.58 + flash * 3.85;
-      windowCoolLight.color.lerpColors(baseWindowLightColor, stormWindowLightColor, flash);
-      hemiLight.intensity = 0.28 + flash * 0.42;
-      roomBackdropMat.color.lerpColors(baseWallColor, stormWallColor, flash * 0.42);
-      if (rainTelemetry.strikeTriggered) {
-        rainAudioRef.current?.triggerThunder(rainTelemetry.strikeStrength);
-      }
+  // Update refractive rain-on-glass shader + dual-depth outdoor 3D rain + occasional storm lightning
+  const rainTelemetry = windowRainSystem.update(t, camera.position, roomWallGroup.position);
+  const flash = rainTelemetry.flashIntensity;
+  // Realistic 3D cool blue-white lightning light spill through the left window onto the desk, lamp, trophy & brick walls!
+  windowCoolLight.intensity = 0.58 + flash * 3.85;
+  windowCoolLight.color.lerpColors(baseWindowLightColor, stormWindowLightColor, flash);
+  hemiLight.intensity = 0.28 + flash * 0.42;
+  atelierRoom.updateAtmosphere(t, flash);
+  if (rainTelemetry.strikeTriggered) {
+    rainAudioRef.current?.triggerThunder(rainTelemetry.strikeStrength);
+  }
 
-      // Gentle dust mote drift
-      const posAttr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
-      for (let i = 0; i < particleCount; i++) {
-        let py = posAttr.getY(i) + speeds[i] * dt * 0.35;
-        if (py > 4.0) py = 0.15;
-        posAttr.setY(i, py);
-      }
-      posAttr.needsUpdate = true;
+  // Gentle dust mote drift
+  const posAttr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < particleCount; i++) {
+    let py = posAttr.getY(i) + speeds[i] * dt * 0.35;
+    if (py > 4.0) py = 0.15;
+    posAttr.setY(i, py);
+  }
+  posAttr.needsUpdate = true;
 
-      camera.updateMatrixWorld();
-      renderer.render(scene, camera);
-      syncAnchorPins();
+  camera.updateMatrixWorld();
+  renderer.render(scene, camera);
+  syncAnchorPins();
 
-      scheduleNextFrame();
-    };
+  scheduleNextFrame();
+};
 
-    loopControlRef.current = {
-      startPickup: (id: StudioSectionId) => {
-        if (isDisposed) return;
-        isDragging = false;
-        didDrag = false;
-        handPickup.start(id, camera, currentCamTarget);
-      },
-      pause: () => {
-        if (rafId) {
-          window.cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-        if (swTimerId !== null) {
-          window.clearTimeout(swTimerId);
-          swTimerId = null;
-        }
-        isLoopRunning = false;
-      },
-      resume: () => {
-        if (isDisposed) return;
-        handPickup.reset();
-        parallaxTarget.x = 0;
-        parallaxTarget.y = 0;
-        parallaxCurrent.x = 0;
-        parallaxCurrent.y = 0;
-        dragAngleTarget.yaw = 0;
-        dragAngleTarget.pitch = 0;
-        dragAngleCurrent.yaw = 0;
-        dragAngleCurrent.pitch = 0;
-        isDragging = false;
-        didDrag = false;
-        const w = container.clientWidth || window.innerWidth;
-        const h = container.clientHeight || window.innerHeight;
-        if (w >= 2 && h >= 2) {
-          viewportSize.w = w;
-          viewportSize.h = h;
-          renderer.setSize(w, h);
-          updateResponsiveCamera(w, h);
-        }
-        camera.position.copy(baseCamPos);
-        currentCamTarget.copy(baseCamTarget);
-        camera.lookAt(currentCamTarget);
-        camera.updateMatrixWorld();
-        syncAnchorPins();
-        renderer.domElement.style.cursor = "grab";
-        prevTime = performance.now();
-        if (!isLoopRunning) {
-          animate();
-        }
-      },
-    };
-
-    if (isActiveRef.current) {
+loopControlRef.current = {
+  startPickup: (id: StudioSectionId) => {
+    if (isDisposed) return;
+    isDragging = false;
+    didDrag = false;
+    handPickup.start(id, camera, currentCamTarget);
+  },
+  pause: () => {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (swTimerId !== null) {
+      window.clearTimeout(swTimerId);
+      swTimerId = null;
+    }
+    isLoopRunning = false;
+  },
+  resume: () => {
+    if (isDisposed) return;
+    handPickup.reset();
+    parallaxTarget.x = 0;
+    parallaxTarget.y = 0;
+    parallaxCurrent.x = 0;
+    parallaxCurrent.y = 0;
+    dragAngleTarget.yaw = 0;
+    dragAngleTarget.pitch = 0;
+    dragAngleCurrent.yaw = 0;
+    dragAngleCurrent.pitch = 0;
+    isDragging = false;
+    didDrag = false;
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    if (w >= 2 && h >= 2) {
+      viewportSize.w = w;
+      viewportSize.h = h;
+      renderer.setSize(w, h);
+      updateResponsiveCamera(w, h);
+    }
+    camera.position.copy(baseCamPos);
+    currentCamTarget.copy(baseCamTarget);
+    camera.lookAt(currentCamTarget);
+    camera.updateMatrixWorld();
+    syncAnchorPins();
+    renderer.domElement.style.cursor = "grab";
+    prevTime = performance.now();
+    if (!isLoopRunning) {
       animate();
     }
+  },
+};
 
-    return () => {
-      isDisposed = true;
-      loopControlRef.current = null;
-      window.cancelAnimationFrame(rafId);
-      if (swTimerId !== null) {
-        window.clearTimeout(swTimerId);
-        swTimerId = null;
-      }
-      resizeObserver.disconnect();
-      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
-      renderer.domElement.removeEventListener("pointermove", onPointerMove);
-      renderer.domElement.removeEventListener("pointerup", finishDrag);
-      renderer.domElement.removeEventListener("pointercancel", finishDrag);
-      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
-      renderer.domElement.removeEventListener("click", onClick);
-      renderer.domElement.removeEventListener("dblclick", onDoubleClick);
+if (isActiveRef.current) {
+  animate();
+}
 
-      envRT.dispose();
-      windowRainSystem.dispose();
-      handPickup.dispose();
-      texturesToDispose.forEach((tex) => tex.dispose());
-      scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
-          obj.geometry.dispose();
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => m.dispose());
-          } else {
-            obj.material.dispose();
-          }
-        }
-      });
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
+return () => {
+  isDisposed = true;
+  loopControlRef.current = null;
+  window.cancelAnimationFrame(rafId);
+  if (swTimerId !== null) {
+    window.clearTimeout(swTimerId);
+    swTimerId = null;
+  }
+  resizeObserver.disconnect();
+  renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+  renderer.domElement.removeEventListener("pointermove", onPointerMove);
+  renderer.domElement.removeEventListener("pointerup", finishDrag);
+  renderer.domElement.removeEventListener("pointercancel", finishDrag);
+  renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
+  renderer.domElement.removeEventListener("click", onClick);
+  renderer.domElement.removeEventListener("dblclick", onDoubleClick);
+
+  envRT.dispose();
+  windowRainSystem.dispose();
+  handPickup.dispose();
+  texturesToDispose.forEach((tex) => tex.dispose());
+  scene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+      obj.geometry.dispose();
+      if (Array.isArray(obj.material)) {
+        obj.material.forEach((m) => m.dispose());
+      } else {
+        obj.material.dispose();
       }
-    };
+    }
+  });
+  renderer.dispose();
+  if (renderer.domElement.parentNode === container) {
+    container.removeChild(renderer.domElement);
+  }
+};
   }, [triggerSelect]);
 
-  const objectOrder: StudioSectionId[] = ["achievements", "journey", "book"];
-  const isLoadingModels = !webglFailed && modelsLoadedCount < 6;
+const objectOrder: StudioSectionId[] = ["achievements", "journey", "book"];
+const isLoadingModels = !webglFailed && modelsLoadedCount < 6;
 
-  return (
-    <section
-      data-testid="studio-3d-hub"
-      className="desk-stage relative flex min-h-dvh w-full flex-col justify-between overflow-hidden select-none"
-    >
-      {/* Three.js WebGL Canvas Layer */}
-      {!webglFailed ? (
-        <div
-          ref={canvasHostRef}
-          aria-label="Interactive 3D Portfolio Studio"
-          className="absolute inset-0 z-0 h-full w-full touch-none"
-        />
-      ) : (
-        <div className="desk-grid absolute inset-0 z-0" />
-      )}
-
-      {/* Subtle cinematic vignette overlay */}
+return (
+  <section
+    data-testid="studio-3d-hub"
+    className="desk-stage relative flex min-h-dvh w-full flex-col justify-between overflow-hidden select-none"
+  >
+    {/* Three.js WebGL Canvas Layer */}
+    {!webglFailed ? (
       <div
-        className="pointer-events-none absolute inset-0 z-[1]"
-        style={{
-          background:
-            "radial-gradient(ellipse 88% 84% at 50% 48%, transparent 56%, rgba(4, 6, 13, 0.62) 100%)",
-        }}
+        ref={canvasHostRef}
+        aria-label="Interactive 3D Portfolio Studio"
+        className="absolute inset-0 z-0 h-full w-full touch-none"
       />
+    ) : (
+      <div className="desk-grid absolute inset-0 z-0" />
+    )}
 
-      {/* Camera-entering transition veil (fades in ONLY at the peak of the POV hand lift) */}
-      <div
-        className={`pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#060913]/85 backdrop-blur-sm transition-opacity duration-250 ${
-          showTransitionVeil ? "opacity-100" : "opacity-0"
+    {/* Subtle cinematic vignette overlay */}
+    <div
+      className="pointer-events-none absolute inset-0 z-[1]"
+      style={{
+        background:
+          "radial-gradient(ellipse 88% 84% at 50% 48%, transparent 56%, rgba(4, 6, 13, 0.62) 100%)",
+      }}
+    />
+
+    {/* Camera-entering transition veil (fades in ONLY at the peak of the POV hand lift) */}
+    <div
+      className={`pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#060913]/85 backdrop-blur-sm transition-opacity duration-250 ${showTransitionVeil ? "opacity-100" : "opacity-0"
         }`}
-      >
-        {enteringId && showTransitionVeil && (
-          <div className="flex flex-col items-center gap-2 text-center">
-            <span className="font-mono text-xs uppercase tracking-[0.28em] text-[#e5c994]">
-              {studio.hub.enteringPrefix}
-            </span>
-            <p className="font-serif text-3xl font-bold text-white sm:text-4xl">
-              {studio.hub.objects[enteringId].title}
-            </p>
-          </div>
-        )}
+    >
+      {enteringId && showTransitionVeil && (
+        <div className="flex flex-col items-center gap-2 text-center">
+          <span className="font-mono text-xs uppercase tracking-[0.28em] text-[#e5c994]">
+            {studio.hub.enteringPrefix}
+          </span>
+          <p className="font-serif text-3xl font-bold text-white sm:text-4xl">
+            {studio.hub.objects[enteringId].title}
+          </p>
+        </div>
+      )}
+    </div>
+
+    {/* Top Studio HUD Header (full-width so branding & controls sit cleanly on left & right edges) */}
+    <header className="relative z-20 flex w-full items-center justify-between gap-3 px-4 pt-4 sm:px-8 sm:pt-6">
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#d4b075]/45 bg-[#101528]/85 font-serif text-base font-bold text-[#e5c994] shadow-[0_0_24px_rgba(212,176,117,0.2)] backdrop-blur-md">
+          LB
+        </div>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.26em] text-[#e5c994]/85">
+            {studio.hub.eyebrow}
+          </p>
+          <h1 className="font-serif text-base font-semibold tracking-tight text-white sm:text-lg">
+            {studio.hub.title}
+          </h1>
+        </div>
       </div>
 
-      {/* Top Studio HUD Header (full-width so branding & controls sit cleanly on left & right edges) */}
-      <header className="relative z-20 flex w-full items-center justify-between gap-3 px-4 pt-4 sm:px-8 sm:pt-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#d4b075]/45 bg-[#101528]/85 font-serif text-base font-bold text-[#e5c994] shadow-[0_0_24px_rgba(212,176,117,0.2)] backdrop-blur-md">
-            LB
-          </div>
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.26em] text-[#e5c994]/85">
-              {studio.hub.eyebrow}
-            </p>
-            <h1 className="font-serif text-base font-semibold tracking-tight text-white sm:text-lg">
-              {studio.hub.title}
-            </h1>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            data-testid="rain-sound-toggle"
-            onClick={toggleRainSound}
-            aria-pressed={rainSoundOn}
-            title={
-              locale === "vi"
-                ? rainSoundOn
-                  ? "Tắt tiếng mưa rơi"
-                  : "Bật tiếng mưa rơi thư giãn"
-                : rainSoundOn
-                  ? "Mute ambient rain"
-                  : "Play chill ambient rain"
-            }
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] backdrop-blur-md transition-all duration-200 ${
-              rainSoundOn
-                ? "border-sky-400/50 bg-sky-500/18 text-sky-200 shadow-[0_0_16px_rgba(56,189,248,0.22)]"
-                : "border-white/14 bg-[#101528]/80 text-slate-300 hover:border-sky-400/35 hover:text-sky-100"
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          data-testid="rain-sound-toggle"
+          onClick={toggleRainSound}
+          aria-pressed={rainSoundOn}
+          title={
+            locale === "vi"
+              ? rainSoundOn
+                ? "Tắt tiếng mưa rơi"
+                : "Bật tiếng mưa rơi thư giãn"
+              : rainSoundOn
+                ? "Mute ambient rain"
+                : "Play chill ambient rain"
+          }
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] backdrop-blur-md transition-all duration-200 ${rainSoundOn
+            ? "border-sky-400/50 bg-sky-500/18 text-sky-200 shadow-[0_0_16px_rgba(56,189,248,0.22)]"
+            : "border-white/14 bg-[#101528]/80 text-slate-300 hover:border-sky-400/35 hover:text-sky-100"
             }`}
+        >
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
-              <path d="M8 19v1" />
-              <path d="M12 17v3" />
-              <path d="M16 19v1" />
-            </svg>
-            <span className="hidden sm:inline">
-              {locale === "vi"
-                ? rainSoundOn
-                  ? "Mưa: Bật"
-                  : "Mưa"
-                : rainSoundOn
-                  ? "Rain: On"
-                  : "Rain"}
-            </span>
-          </button>
+            <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+            <path d="M8 19v1" />
+            <path d="M12 17v3" />
+            <path d="M16 19v1" />
+          </svg>
+          <span className="hidden sm:inline">
+            {locale === "vi"
+              ? rainSoundOn
+                ? "Mưa: Bật"
+                : "Mưa"
+              : rainSoundOn
+                ? "Rain: On"
+                : "Rain"}
+          </span>
+        </button>
 
-          {isLoadingModels ? (
-            <span className="hidden items-center gap-2 rounded-full border border-[#d4b075]/35 bg-[#101528]/80 px-3 py-1 font-mono text-[11px] text-[#f2d69d] backdrop-blur-md md:inline-flex">
-              <span className="h-1.5 w-1.5 animate-ping rounded-full bg-[#e5c994]" />
-              {locale === "vi"
-                ? `Đang tải mô hình 3D (${modelsLoadedCount}/6)...`
-                : `Loading 3D models (${modelsLoadedCount}/6)...`}
-            </span>
-          ) : (
-            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300 backdrop-blur-md md:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              PBR · Three.js
-            </span>
-          )}
-          <LanguageToggle
-            locale={locale}
-            onChange={onChangeLocale}
-            variant="studio"
-          />
-        </div>
-      </header>
+        {isLoadingModels ? (
+          <span className="hidden items-center gap-2 rounded-full border border-[#d4b075]/35 bg-[#101528]/80 px-3 py-1 font-mono text-[11px] text-[#f2d69d] backdrop-blur-md md:inline-flex">
+            <span className="h-1.5 w-1.5 animate-ping rounded-full bg-[#e5c994]" />
+            {locale === "vi"
+              ? `Đang tải mô hình 3D (${modelsLoadedCount}/6)...`
+              : `Loading 3D models (${modelsLoadedCount}/6)...`}
+          </span>
+        ) : (
+          <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300 backdrop-blur-md md:inline-flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            PBR · Three.js
+          </span>
+        )}
+        <LanguageToggle
+          locale={locale}
+          onChange={onChangeLocale}
+          variant="studio"
+        />
+      </div>
+    </header>
 
-      {/* Projected Floating Interactive 3D Object Pins (GPU translate3d locked 1:1 to 3D objects) */}
-      <div
-        className={`pointer-events-none absolute inset-0 z-10 overflow-hidden transition-opacity duration-200 ${
-          enteringId ? "opacity-0" : "opacity-100"
+    {/* Projected Floating Interactive 3D Object Pins (GPU translate3d locked 1:1 to 3D objects) */}
+    <div
+      className={`pointer-events-none absolute inset-0 z-10 overflow-hidden transition-opacity duration-200 ${enteringId ? "opacity-0" : "opacity-100"
         }`}
-      >
+    >
+      {objectOrder.map((id) => {
+        const meta = studio.hub.objects[id];
+        const fallback = FALLBACK_ANCHORS[id];
+        const isHovered = hoveredId === id;
+
+        return (
+          <div
+            key={id}
+            ref={(el) => {
+              anchorElRefs.current[id] = el;
+            }}
+            style={
+              webglFailed
+                ? {
+                  left: `${fallback.x}%`,
+                  top: `${fallback.y}%`,
+                  transform: "translate(-50%, -100%)",
+                  pointerEvents: "auto",
+                }
+                : {
+                  left: 0,
+                  top: 0,
+                  transition: "opacity 150ms ease",
+                }
+            }
+            className="absolute will-change-transform"
+          >
+            <button
+              type="button"
+              data-testid={`hub-object-${id}`}
+              onClick={() => triggerSelect(id)}
+              onMouseEnter={() => {
+                hoveredRef.current = id;
+                setHoveredId(id);
+              }}
+              onMouseLeave={() => {
+                hoveredRef.current = null;
+                setHoveredId(null);
+              }}
+              style={{
+                borderColor: isHovered ? `${meta.accent}cc` : `${meta.accent}4d`,
+                boxShadow: isHovered
+                  ? `0 14px 40px ${meta.accent}42`
+                  : "0 12px 34px rgba(0,0,0,0.62)",
+              }}
+              className={`group relative block w-[200px] cursor-pointer rounded-2xl border px-3.5 py-2.5 text-left backdrop-blur-md transition-[transform,background-color,border-color,box-shadow] duration-200 sm:w-[238px] ${isHovered ? "scale-105 bg-[#0c1122]/94" : "bg-[#090d19]/84"
+                }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="whitespace-nowrap font-mono text-[10px] font-semibold uppercase tracking-[0.16em]"
+                  style={{ color: meta.accent }}
+                >
+                  {meta.badge}
+                </span>
+                <span
+                  style={
+                    isHovered
+                      ? {
+                        borderColor: `${meta.accent}b3`,
+                        backgroundColor: `${meta.accent}2e`,
+                        color: meta.accent,
+                      }
+                      : undefined
+                  }
+                  className={`flex h-5 w-5 items-center justify-center rounded-full border text-[11px] transition-transform duration-200 ${isHovered
+                    ? "translate-x-0.5"
+                    : "border-white/15 bg-white/5 text-slate-300"
+                    }`}
+                >
+                  →
+                </span>
+              </div>
+              <p className="mt-1 font-serif text-sm font-bold text-white sm:text-base">
+                {meta.title}
+              </p>
+              <p className="mt-0.5 hidden text-[11px] leading-snug text-slate-300/85 sm:block">
+                {meta.subtitle}
+              </p>
+
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-3.5 left-1/2 h-3.5 w-px -translate-x-1/2"
+                style={{
+                  background: `linear-gradient(180deg, ${meta.accent}, transparent)`,
+                }}
+              />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+
+    {/* Bottom Interactive Dock & Hint */}
+    <footer className="relative z-20 mx-auto flex w-full max-w-[1100px] flex-col items-center gap-3 px-4 pb-5 sm:pb-7">
+      <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/12 bg-[#0b1020]/78 p-1.5 shadow-[0_12px_36px_rgba(0,0,0,0.45)] backdrop-blur-xl">
         {objectOrder.map((id) => {
           const meta = studio.hub.objects[id];
-          const fallback = FALLBACK_ANCHORS[id];
-          const isHovered = hoveredId === id;
-
+          const active = hoveredId === id;
           return (
-            <div
+            <button
               key={id}
-              ref={(el) => {
-                anchorElRefs.current[id] = el;
+              type="button"
+              data-testid={`hub-dock-${id}`}
+              onClick={() => triggerSelect(id)}
+              onMouseEnter={() => {
+                hoveredRef.current = id;
+                setHoveredId(id);
+              }}
+              onMouseLeave={() => {
+                hoveredRef.current = null;
+                setHoveredId(null);
               }}
               style={
-                webglFailed
+                active
                   ? {
-                      left: `${fallback.x}%`,
-                      top: `${fallback.y}%`,
-                      transform: "translate(-50%, -100%)",
-                      pointerEvents: "auto",
-                    }
-                  : {
-                      left: 0,
-                      top: 0,
-                      transition: "opacity 150ms ease",
-                    }
+                    borderColor: `${meta.accent}b3`,
+                    backgroundColor: `${meta.accent}24`,
+                    boxShadow: `0 0 20px ${meta.accent}33`,
+                  }
+                  : undefined
               }
-              className="absolute will-change-transform"
-            >
-              <button
-                type="button"
-                data-testid={`hub-object-${id}`}
-                onClick={() => triggerSelect(id)}
-                onMouseEnter={() => {
-                  hoveredRef.current = id;
-                  setHoveredId(id);
-                }}
-                onMouseLeave={() => {
-                  hoveredRef.current = null;
-                  setHoveredId(null);
-                }}
-                style={{
-                  borderColor: isHovered ? `${meta.accent}cc` : `${meta.accent}4d`,
-                  boxShadow: isHovered
-                    ? `0 14px 40px ${meta.accent}42`
-                    : "0 12px 34px rgba(0,0,0,0.62)",
-                }}
-                className={`group relative block w-[200px] cursor-pointer rounded-2xl border px-3.5 py-2.5 text-left backdrop-blur-md transition-[transform,background-color,border-color,box-shadow] duration-200 sm:w-[238px] ${
-                  isHovered ? "scale-105 bg-[#0c1122]/94" : "bg-[#090d19]/84"
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium transition-all duration-200 ${active
+                ? "text-white"
+                : "border-transparent bg-white/[0.04] text-slate-200 hover:border-white/18 hover:bg-white/[0.08] hover:text-white"
                 }`}
+            >
+              <span
+                className="font-mono text-[10px] font-semibold"
+                style={{ color: meta.accent }}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="whitespace-nowrap font-mono text-[10px] font-semibold uppercase tracking-[0.16em]"
-                    style={{ color: meta.accent }}
-                  >
-                    {meta.badge}
-                  </span>
-                  <span
-                    style={
-                      isHovered
-                        ? {
-                            borderColor: `${meta.accent}b3`,
-                            backgroundColor: `${meta.accent}2e`,
-                            color: meta.accent,
-                          }
-                        : undefined
-                    }
-                    className={`flex h-5 w-5 items-center justify-center rounded-full border text-[11px] transition-transform duration-200 ${
-                      isHovered
-                        ? "translate-x-0.5"
-                        : "border-white/15 bg-white/5 text-slate-300"
-                    }`}
-                  >
-                    →
-                  </span>
-                </div>
-                <p className="mt-1 font-serif text-sm font-bold text-white sm:text-base">
-                  {meta.title}
-                </p>
-                <p className="mt-0.5 hidden text-[11px] leading-snug text-slate-300/85 sm:block">
-                  {meta.subtitle}
-                </p>
-
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -bottom-3.5 left-1/2 h-3.5 w-px -translate-x-1/2"
-                  style={{
-                    background: `linear-gradient(180deg, ${meta.accent}, transparent)`,
-                  }}
-                />
-              </button>
-            </div>
+                {meta.index}
+              </span>
+              <span>{meta.title}</span>
+            </button>
           );
         })}
       </div>
 
-      {/* Bottom Interactive Dock & Hint */}
-      <footer className="relative z-20 mx-auto flex w-full max-w-[1100px] flex-col items-center gap-3 px-4 pb-5 sm:pb-7">
-        <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/12 bg-[#0b1020]/78 p-1.5 shadow-[0_12px_36px_rgba(0,0,0,0.45)] backdrop-blur-xl">
-          {objectOrder.map((id) => {
-            const meta = studio.hub.objects[id];
-            const active = hoveredId === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                data-testid={`hub-dock-${id}`}
-                onClick={() => triggerSelect(id)}
-                onMouseEnter={() => {
-                  hoveredRef.current = id;
-                  setHoveredId(id);
-                }}
-                onMouseLeave={() => {
-                  hoveredRef.current = null;
-                  setHoveredId(null);
-                }}
-                style={
-                  active
-                    ? {
-                        borderColor: `${meta.accent}b3`,
-                        backgroundColor: `${meta.accent}24`,
-                        boxShadow: `0 0 20px ${meta.accent}33`,
-                      }
-                    : undefined
-                }
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium transition-all duration-200 ${
-                  active
-                    ? "text-white"
-                    : "border-transparent bg-white/[0.04] text-slate-200 hover:border-white/18 hover:bg-white/[0.08] hover:text-white"
-                }`}
-              >
-                <span
-                  className="font-mono text-[10px] font-semibold"
-                  style={{ color: meta.accent }}
-                >
-                  {meta.index}
-                </span>
-                <span>{meta.title}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <p className="rounded-full border border-white/8 bg-[#070a14]/70 px-3.5 py-1 text-center font-mono text-[11px] tracking-wide text-slate-300 backdrop-blur-md">
-          {studio.hub.interactionHint}
-        </p>
-      </footer>
-    </section>
-  );
+      <p className="rounded-full border border-white/8 bg-[#070a14]/70 px-3.5 py-1 text-center font-mono text-[11px] tracking-wide text-slate-300 backdrop-blur-md">
+        {studio.hub.interactionHint}
+      </p>
+    </footer>
+  </section>
+);
 }

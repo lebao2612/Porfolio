@@ -2,7 +2,19 @@ import { test, expect } from '@playwright/test';
 
 test('3D Studio Hub (PBR models, Achievements, Journey & Notes, and Book entry)', async ({ page }) => {
   const errors: string[] = [];
+  const failedAssets: string[] = [];
   page.on('pageerror', err => errors.push(err.message));
+  page.on('console', msg => {
+    if (msg.type() === 'error') {
+      errors.push(`console.error: ${msg.text()}`);
+    }
+  });
+  page.on('response', res => {
+    const url = res.url();
+    if ((url.includes('/models/') || url.includes('/assets/')) && res.status() >= 400) {
+      failedAssets.push(`${res.status()} ${url}`);
+    }
+  });
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
@@ -14,6 +26,16 @@ test('3D Studio Hub (PBR models, Achievements, Journey & Notes, and Book entry)'
   await expect(page.locator('[data-testid="hub-object-book"]')).toBeVisible();
   await expect(page.locator('[data-testid="studio-3d-hub"]')).toContainText('PBR · Three.js', { timeout: 25000 });
   await page.waitForTimeout(800);
+
+  // Verify Rain sound button toggles cleanly without runtime/WebAudio errors
+  const rainBtn = page.locator('[data-testid="rain-sound-toggle"]');
+  await expect(rainBtn).toBeVisible();
+  await expect(rainBtn).toHaveAttribute('aria-pressed', 'false');
+  await rainBtn.click();
+  await expect(rainBtn).toHaveAttribute('aria-pressed', 'true');
+  await rainBtn.click();
+  await expect(rainBtn).toHaveAttribute('aria-pressed', 'false');
+
   await page.screenshot({ path: 'test-results/e2e/00-studio-3d-hub.png' });
 
   // 0a. Open OBJ1 (Achievements) and verify category filters (All / Website / Landing / Game)
@@ -49,6 +71,7 @@ test('3D Studio Hub (PBR models, Achievements, Journey & Notes, and Book entry)'
   await page.waitForSelector('#flipbook .stf__item', { state: 'attached', timeout: 15000 });
   await expect(page.locator('#page-front-cover')).toBeVisible();
 
+  expect(failedAssets).toEqual([]);
   expect(errors).toEqual([]);
 });
 

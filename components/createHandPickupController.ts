@@ -363,8 +363,8 @@ export function createHandPickupController(
       // Rise trophy cleanly off the desk (+0.36) so hand sits high above table (waist at y = 1.06!)
       const graspBaseY = THREE.MathUtils.lerp(startObjPos.y, 0.36, prepRiseT);
 
-      const leanCam = new THREE.Vector3(-1.12, 1.72, 2.74);
-      const liftCam = new THREE.Vector3(-1.16, 1.88, 2.94);
+      const leanCam = new THREE.Vector3(objBase.x + 0.56, 1.72, objBase.z + 3.02);
+      const liftCam = new THREE.Vector3(objBase.x + 0.52, 1.88, objBase.z + 3.22);
       tmpCamPos.lerpVectors(startCamPos, leanCam, leanT);
       tmpCamPos.lerp(liftCam, liftT * 0.65);
 
@@ -505,8 +505,8 @@ export function createHandPickupController(
       const objBase = objects.journey.root.position;
       const graspBaseY = THREE.MathUtils.lerp(startObjPos.y, 0.62, prepRiseT);
 
-      const leanCam = new THREE.Vector3(1.76, 1.78, 2.66);
-      const liftCam = new THREE.Vector3(1.80, 1.92, 2.86);
+      const leanCam = new THREE.Vector3(objBase.x - 0.62, 1.78, objBase.z + 2.84);
+      const liftCam = new THREE.Vector3(objBase.x - 0.58, 1.92, objBase.z + 3.04);
       tmpCamPos.lerpVectors(startCamPos, leanCam, leanT);
       tmpCamPos.lerp(liftCam, liftT * 0.65);
 

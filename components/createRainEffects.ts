@@ -20,56 +20,10 @@ export interface RainSystemResult {
 }
 
 /**
- * Builds an inward-facing cylindrical arc strip for the left window angular sector.
- */
-function createCylinderArcSector(
-  radius: number,
-  height: number,
-  alphaStart: number,
-  alphaEnd: number,
-  radialSegments = 36
-): THREE.BufferGeometry {
-  const geo = new THREE.BufferGeometry();
-  const halfH = height * 0.5;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  for (let i = 0; i <= radialSegments; i++) {
-    const u = i / radialSegments;
-    const alpha = alphaStart + u * (alphaEnd - alphaStart);
-    const x = radius * Math.sin(alpha);
-    const z = -radius * Math.cos(alpha);
-
-    positions.push(x, -halfH, z);
-    uvs.push(u, 0);
-
-    positions.push(x, halfH, z);
-    uvs.push(u, 1);
-  }
-
-  for (let i = 0; i < radialSegments; i++) {
-    const b0 = i * 2;
-    const t0 = b0 + 1;
-    const b1 = b0 + 2;
-    const t1 = b0 + 3;
-    // Inward facing (+Z toward viewer)
-    indices.push(b0, b1, t0);
-    indices.push(b1, t1, t0);
-  }
-
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * Photorealistic single-pass optical window shader mounted directly behind the cutout
- * black-steel window mullions:
- * - Analytical 3D ray-cylinder intersection onto the distant midnight city skyline (R + 5.2)
- *   for 100% physically accurate 3D parallax as you move/turn your head.
+ * Photorealistic single-pass optical window shader mounted directly behind the real 3D
+ * matte-black steel industrial loft window mullions on the flat 90-degree left wall:
+ * - Analytical 3D ray-plane intersection onto the distant midnight city skyline (x = windowX - 6.8)
+ *   for 100% physically accurate, zero-distortion 3D parallax as you move/turn your head.
  * - Occasional realistic midnight storm lightning: jagged forked sky bolts (refracted through
  *   every raindrop on the glass!) + electric blue-violet storm-cloud sheet glow + backlit rain glints.
  * - Dual-depth outdoor falling rain streaks (near & far planes in 3D space) with soft tapered
@@ -79,43 +33,44 @@ function createCylinderArcSector(
  *   cleared cleanly along each droplet's wet wake, and delicate warm interior lamp reflection).
  */
 export function createWindowRainSystem(params: {
-  roomRadius: number;
-  roomHeight: number;
-  windowAlphaStart: number;
-  windowAlphaEnd: number;
+  windowX: number;
+  windowZCenter: number;
+  windowYCenter: number;
+  windowWidth: number;
+  windowHeight: number;
   cityTexture: THREE.Texture;
 }): RainSystemResult {
-  const { roomRadius, roomHeight, windowAlphaStart, windowAlphaEnd, cityTexture } = params;
+  const { windowX, windowZCenter, windowYCenter, windowWidth, windowHeight, cityTexture } = params;
   const group = new THREE.Group();
 
   cityTexture.wrapS = THREE.MirroredRepeatWrapping;
   cityTexture.wrapT = THREE.ClampToEdgeWrapping;
-  cityTexture.needsUpdate = true;
+  if (cityTexture.image) {
+    cityTexture.needsUpdate = true;
+  }
 
-  const glassRadius = roomRadius + 0.06;
-  const cityRadius = roomRadius + 5.2;
-  const cityHeight = roomHeight * 1.44;
-  const alphaPad = 0.22;
+  // Flat vertical glass plane behind the real 3D left-wall window openings (faces +X into the room)
+  const geo = new THREE.PlaneGeometry(windowWidth, windowHeight, 1, 1);
+  geo.rotateY(Math.PI / 2);
+  geo.translate(windowX, windowYCenter, windowZCenter);
 
-  const geo = createCylinderArcSector(
-    glassRadius,
-    roomHeight,
-    windowAlphaStart - 0.03,
-    windowAlphaEnd + 0.03,
-    36
-  );
+  const cityX = windowX - 6.8;
+  const nearRainX = windowX - 1.35;
+  const farRainX = windowX - 3.6;
+  const cityZSpan = windowWidth * 2.25;
+  const cityYSpan = windowHeight * 1.78;
 
   const uniforms = {
     uTime: { value: 0 },
     uCityMap: { value: cityTexture },
-    uEyeLocal: { value: new THREE.Vector3(0, 1.17, 0) },
-    uCityRadius: { value: cityRadius },
-    uCityHeight: { value: cityHeight },
-    uCityYOffset: { value: 0.45 },
-    uAlphaMin: { value: windowAlphaStart - alphaPad },
-    uAlphaSpan: { value: windowAlphaEnd - windowAlphaStart + alphaPad * 2 },
-    uNearRainRadius: { value: roomRadius + 1.15 },
-    uFarRainRadius: { value: roomRadius + 3.05 },
+    uEyeLocal: { value: new THREE.Vector3(0, 2.02, 5.85) },
+    uCityX: { value: cityX },
+    uNearRainX: { value: nearRainX },
+    uFarRainX: { value: farRainX },
+    uCityZCenter: { value: windowZCenter - 0.6 },
+    uCityYCenter: { value: windowYCenter + 0.35 },
+    uCityZSpan: { value: cityZSpan },
+    uCityYSpan: { value: cityYSpan },
     // Dynamic storm lightning uniforms
     uSkyFlash: { value: 0 },
     uBoltFlash: { value: 0 },
@@ -143,13 +98,13 @@ export function createWindowRainSystem(params: {
       uniform float uTime;
       uniform sampler2D uCityMap;
       uniform vec3 uEyeLocal;
-      uniform float uCityRadius;
-      uniform float uCityHeight;
-      uniform float uCityYOffset;
-      uniform float uAlphaMin;
-      uniform float uAlphaSpan;
-      uniform float uNearRainRadius;
-      uniform float uFarRainRadius;
+      uniform float uCityX;
+      uniform float uNearRainX;
+      uniform float uFarRainX;
+      uniform float uCityZCenter;
+      uniform float uCityYCenter;
+      uniform float uCityZSpan;
+      uniform float uCityYSpan;
       uniform float uSkyFlash;
       uniform float uBoltFlash;
       uniform float uLightningX;
@@ -170,17 +125,13 @@ export function createWindowRainSystem(params: {
         return fract((p3.xx + p3.yz) * p3.zy);
       }
 
-      // Exact ray intersection from glass point onto an outer concentric cylinder (for true 3D parallax!)
-      vec2 intersectCylinderUV(vec3 origin, vec3 dir, float targetR, float cylH, float yOff) {
-        float a = dir.x * dir.x + dir.z * dir.z;
-        float b = origin.x * dir.x + origin.z * dir.z;
-        float c = origin.x * origin.x + origin.z * origin.z - targetR * targetR;
-        float disc = max(b * b - a * c, 0.0);
-        float s = (-b + sqrt(disc)) / max(a, 1e-5);
+      // Exact ray intersection from flat left glass point onto a parallel outer plane (true 3D planar parallax)
+      vec2 intersectOuterPlaneUV(vec3 origin, vec3 dir, float targetX, float zSpan, float ySpan, float zCenter, float yCenter) {
+        float dx = min(dir.x, -0.06);
+        float s = (targetX - origin.x) / dx;
         vec3 hit = origin + dir * max(s, 0.0);
-        float alpha = atan(hit.x, -hit.z);
-        float u = (alpha - uAlphaMin) / uAlphaSpan;
-        float v = clamp((hit.y - yOff) / cylH + 0.5, 0.01, 0.99);
+        float u = (hit.z - zCenter) / zSpan + 0.5;
+        float v = clamp((hit.y - yCenter) / ySpan + 0.5, 0.01, 0.99);
         return vec2(u, v);
       }
 
@@ -355,10 +306,10 @@ export function createWindowRainSystem(params: {
       void main() {
         vec3 rayDir = normalize(vLocalPos - uEyeLocal);
 
-        // 1. Exact 3D ray-traced parallax UVs for distant city skyline & two outdoor rain depth planes
-        vec2 cityUv = intersectCylinderUV(vLocalPos, rayDir, uCityRadius, uCityHeight, uCityYOffset);
-        vec2 nearRainUv = intersectCylinderUV(vLocalPos, rayDir, uNearRainRadius, uCityHeight * 0.9, uCityYOffset);
-        vec2 farRainUv = intersectCylinderUV(vLocalPos, rayDir, uFarRainRadius, uCityHeight * 1.15, uCityYOffset);
+        // 1. Exact 3D ray-traced planar parallax UVs for distant city skyline & two outdoor rain depth planes
+        vec2 cityUv = intersectOuterPlaneUV(vLocalPos, rayDir, uCityX, uCityZSpan, uCityYSpan, uCityZCenter, uCityYCenter);
+        vec2 nearRainUv = intersectOuterPlaneUV(vLocalPos, rayDir, uNearRainX, uCityZSpan * 0.52, uCityYSpan * 0.72, uCityZCenter, uCityYCenter);
+        vec2 farRainUv = intersectOuterPlaneUV(vLocalPos, rayDir, uFarRainX, uCityZSpan * 0.78, uCityYSpan * 0.88, uCityZCenter, uCityYCenter);
 
         // 2. Compute physically-based raindrop refraction normals & cleared moisture wake on glass
         vec2 glassUv = vUv;

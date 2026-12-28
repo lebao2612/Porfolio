@@ -7,6 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "check:assets": "node scripts/check-assets.mjs",
+    "verify": "node scripts/verify.mjs",
+    "verify:full": "node scripts/verify.mjs --build",
     "test:e2e": "node scripts/run-playwright.mjs tests/flipbook-e2e.spec.ts",
     "test:audit": "node scripts/run-playwright.mjs tests/ui-audit.spec.ts",
     "test:pw": "node scripts/run-playwright.mjs"

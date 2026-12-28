@@ -35,12 +35,15 @@ test('UI Audit - Capture screenshots at different viewports', async ({ page }) =
     
     // Get flipbook dimensions and position
     const fbBox = await flipbook.boundingBox();
-    const fbStyle = await flipbook.evaluate(el => ({
-      width: el.offsetWidth,
-      height: el.offsetHeight,
-      style: el.style.cssText,
-      className: el.className,
-    }));
+    const fbStyle = await flipbook.evaluate((el) => {
+      const h = el as HTMLElement;
+      return {
+        width: h.offsetWidth,
+        height: h.offsetHeight,
+        style: h.style.cssText,
+        className: h.className,
+      };
+    });
     
     // Get page dimensions
     const pages = page.locator('.stf__item');
@@ -62,15 +65,18 @@ test('UI Audit - Capture screenshots at different viewports', async ({ page }) =
     for (let i = 0; i < pageCount; i++) {
       const p = pages.nth(i);
       const box = await p.boundingBox();
-      const style = await p.evaluate(el => ({
-        display: el.style.display,
-        width: el.offsetWidth,
-        height: el.offsetHeight,
-        left: el.style.left,
-        top: el.style.top,
-        transform: el.style.transform,
-        zIndex: el.style.zIndex,
-      }));
+      const style = await p.evaluate((el) => {
+        const h = el as HTMLElement;
+        return {
+          display: h.style.display,
+          width: h.offsetWidth,
+          height: h.offsetHeight,
+          left: h.style.left,
+          top: h.style.top,
+          transform: h.style.transform,
+          zIndex: h.style.zIndex,
+        };
+      });
       visiblePages.push({ index: i, box, style });
     }
     
