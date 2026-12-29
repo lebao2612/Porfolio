@@ -9,6 +9,7 @@ import {
   type StudioSectionId,
 } from "@/data/studio";
 import LanguageToggle from "./LanguageToggle";
+import ProjectPreviewVisual from "./ProjectPreviewVisual";
 
 interface AchievementsViewProps {
   locale: Locale;
@@ -386,6 +387,11 @@ export default function AchievementsView({
                       </span>
                     </div>
 
+                    {/* Visual Project Preview Banner */}
+                    <div className="mt-3.5">
+                      <ProjectPreviewVisual item={item} variant="card" />
+                    </div>
+
                     {/* Title & Subtitle */}
                     <div className="mt-3.5">
                       <div className="flex items-center gap-2">
@@ -515,6 +521,10 @@ export default function AchievementsView({
               >
                 {data.closeDetails}
               </button>
+            </div>
+
+            <div className="mt-4">
+              <ProjectPreviewVisual item={selectedItem} variant="modal" />
             </div>
 
             <p className="mt-4 text-sm leading-relaxed text-slate-300">

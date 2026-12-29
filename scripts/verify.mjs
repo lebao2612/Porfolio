@@ -67,9 +67,12 @@ async function main() {
     }
   }
 
-  // Auto-detect an active external Next.js dev server so E2E never collides with .next/dev/lock
+  // When --build just produced a fresh .next production bundle, run E2E against `next start`
+  // for fast, deterministic production parity; otherwise reuse an active dev server if present.
   const e2eEnv = {};
-  if (!process.env.PLAYWRIGHT_BASE_URL) {
+  if (includeBuild && !process.env.PLAYWRIGHT_BASE_URL) {
+    e2eEnv.PLAYWRIGHT_USE_START = "1";
+  } else if (!process.env.PLAYWRIGHT_BASE_URL) {
     const devLock = path.join(ROOT, ".next", "dev", "lock");
     if (fs.existsSync(devLock) && (await isHttpReachable("http://localhost:3000/"))) {
       console.log(

@@ -119,6 +119,57 @@ export default function ContactPage({
           </button>
         </div>
 
+        {/* Social & Direct Channels */}
+        <div
+          data-pageflip-ignore="true"
+          onMouseDown={stopDrag}
+          onTouchStart={stopDrag}
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {profile.linkedin && (
+            <a
+              href={profile.linkedin}
+              target="_blank"
+              rel="noreferrer"
+              onClick={stopDrag}
+              className="rounded-lg border border-[#18181b]/12 bg-white/80 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#1d4ed8] transition-colors hover:border-[#3730a3]/45"
+            >
+              LinkedIn ↗
+            </a>
+          )}
+          {profile.facebook && (
+            <a
+              href={profile.facebook}
+              target="_blank"
+              rel="noreferrer"
+              onClick={stopDrag}
+              className="rounded-lg border border-[#18181b]/12 bg-white/80 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#3730a3] transition-colors hover:border-[#3730a3]/45"
+            >
+              Facebook ↗
+            </a>
+          )}
+          {profile.zaloHref && (
+            <a
+              href={profile.zaloHref}
+              target="_blank"
+              rel="noreferrer"
+              onClick={stopDrag}
+              className="rounded-lg border border-[#18181b]/12 bg-white/80 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#0369a1] transition-colors hover:border-[#0369a1]/45"
+            >
+              Zalo · {profile.zalo} ↗
+            </a>
+          )}
+          <a
+            href={profile.github}
+            target="_blank"
+            rel="noreferrer"
+            onClick={stopDrag}
+            className="rounded-lg border border-[#18181b]/12 bg-white/80 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#18181b] transition-colors hover:border-[#18181b]/40"
+          >
+            GitHub ↗
+          </a>
+        </div>
+
         {/* Interactive Message Composer (isolated from page-flip drag handlers) */}
         <form
           onSubmit={handleSubmit}

@@ -119,12 +119,27 @@ export default function StudioCommandPalette({
         },
       },
       {
+        id: "action-download-pdf",
+        group: "action",
+        title: isVi ? "Tải xuống CV PDF chuẩn ATS" : "Download ATS Resume (PDF)",
+        subtitle: "Le-Bao-Software-Developer-CV.pdf",
+        badge: "PDF",
+        keywords: ["download", "cv", "pdf", "resume", "ats", "tai cv"],
+        run: () => {
+          const link = document.createElement("a");
+          link.href = portfolio.profile.cvPdfUrl;
+          link.download = "Le-Bao-Software-Developer-CV.pdf";
+          link.click();
+          onClose();
+        },
+      },
+      {
         id: "action-resume",
         group: "action",
-        title: isVi ? "Xem & In CV Chế độ Đọc Nhanh" : "Open Quick Reader Resume / CV",
-        subtitle: isVi ? "Bản tóm tắt hồ sơ sạch sẽ, dễ in PDF" : "Clean scannable resume view ready to print",
-        badge: "PDF",
-        keywords: ["cv", "pdf", "print", "reader", "resume", "in cv"],
+        title: isVi ? "Xem CV Chế độ Đọc Nhanh" : "Open Quick Reader Resume / CV",
+        subtitle: isVi ? "Bản tóm tắt hồ sơ sạch sẽ, dễ đọc" : "Clean scannable resume view",
+        badge: "READ",
+        keywords: ["cv", "print", "reader", "resume", "in cv"],
         run: () => {
           onClose();
           onOpenQuickResume();
@@ -185,6 +200,7 @@ export default function StudioCommandPalette({
     studio,
     portfolio.profile.email,
     portfolio.profile.phone,
+    portfolio.profile.cvPdfUrl,
     activeView,
     onClose,
     onNavigateHub,

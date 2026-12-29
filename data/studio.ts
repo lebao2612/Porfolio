@@ -33,6 +33,7 @@ export interface AchievementItem {
   status: "unlocked" | "in_progress";
   year: string;
   highlights: string[];
+  previewImage?: string;
   caseStudy?: AchievementCaseStudy;
   demo?: string;
   git?: string;
@@ -336,20 +337,23 @@ const VI_STUDIO: StudioContent = {
           "Kết hợp cuốn sách 3D lật trang vật lý kèm âm thanh giấy, tìm kiếm nhanh Ctrl+K và chế độ Reader.",
           "Kiểm thử tự động hóa giao diện bằng Playwright E2E.",
         ],
+        previewImage: "/assets/og-midnight-atelier.jpg",
+        git: "https://github.com/lebao2612/Porfolio",
+        demo: "https://porfolio-coral-eta.vercel.app",
         caseStudy: {
           role: "Creator & 3D Web Engineer",
           problem:
             "Portfolio web truyền thống khó thể hiện trực quan chiều sâu kỹ thuật đồ họa, tối ưu hiệu năng và độ trau chuốt tương tác trong 10 giây đầu tiên.",
           solution:
-            "Dựng căn phòng 3D Midnight Atelier vuông 90° hoàn chỉnh bằng Three.js PBR, hậu kỳ bokeh ống kính f/1.8 + Gaussian bloom, tay POV 7 xương nhặt vật thể, mưa/sấm chớp GLSL + Web Audio và cuốn sách Flipbook 3D.",
+            "Dựng căn phòng 3D Midnight Atelier vuông 90° hoàn chỉnh bằng Three.js PBR, shader tường gạch vintage & tủ sách gỗ mục, hậu kỳ ống kính f/5.6 + Gaussian bloom, tay POV 7 xương nhặt vật thể, mưa/sấm chớp GLSL + Web Audio và cuốn sách Flipbook 3D.",
           architecture: [
             "Nén lượng tử KHR_mesh_quantization + EXT_texture_webp giữ 13 model 3D dưới 3.9 MB.",
-            "Custom Linear HDR Post-FX: DepthTexture Bokeh + 2-Pass Separable Bloom + FXAA + ACES.",
+            "Custom Linear HDR Post-FX: f/5.6 Depth Softness + 2-Pass Separable Bloom + Full-Frame FXAA + ACES.",
             "Keep-alive mounting cho canvas 3D (quay lại phòng 0ms) + cổng Harness CI Playwright tự động.",
           ],
           impact: [
             { label: "13 Models 3D", value: "3.88 MB WebP" },
-            { label: "Hậu kỳ", value: "f/1.8 DoF + Bloom" },
+            { label: "Hậu kỳ", value: "f/5.6 HDR + Bloom" },
             { label: "Chất lượng", value: "100% CI Harness" },
           ],
         },
@@ -865,20 +869,23 @@ const EN_STUDIO: StudioContent = {
           "Integrated a tactile 3D flipbook with paper audio, Ctrl+K search palette, and Reader view.",
           "Verified with automated Playwright E2E test suites.",
         ],
+        previewImage: "/assets/og-midnight-atelier.jpg",
+        git: "https://github.com/lebao2612/Porfolio",
+        demo: "https://porfolio-coral-eta.vercel.app",
         caseStudy: {
           role: "Creator & 3D Web Engineer",
           problem:
             "Static developer portfolios rarely communicate real-time graphics craft, performance engineering, and interaction polish within the first 10 seconds.",
           solution:
-            "Engineered a true 90-degree 3D Midnight Atelier studio in Three.js with f/1.8 optical Depth-of-Field bokeh, separable Gaussian bloom, 7-bone rigged POV hands, GLSL rain/lightning, Web Audio synthesis, and a tactile 3D Flipbook.",
+            "Engineered a true 90-degree 3D Midnight Atelier studio in Three.js with vintage brick & weathered timber shaders, f/5.6 optical HDR post-processing, separable Gaussian bloom, 7-bone rigged POV hands, GLSL rain/lightning, Web Audio synthesis, and a tactile 3D Flipbook.",
           architecture: [
             "KHR_mesh_quantization + EXT_texture_webp keeping 13 real PBR GLB models under 3.9 MB.",
-            "Custom Linear HDR Post-FX pipeline: DepthTexture Bokeh + 2-Pass Bloom + FXAA + ACES.",
+            "Custom Linear HDR Post-FX pipeline: f/5.6 Depth Softness + 2-Pass Bloom + Full-Frame FXAA + ACES.",
             "Keep-alive 3D hub mounting (0ms return) + automated Playwright & asset-budget CI Harness.",
           ],
           impact: [
             { label: "13 3D Models", value: "3.88 MB WebP" },
-            { label: "Post-FX", value: "f/1.8 DoF + Bloom" },
+            { label: "Post-FX", value: "f/5.6 HDR + Bloom" },
             { label: "Quality", value: "100% CI Harness" },
           ],
         },

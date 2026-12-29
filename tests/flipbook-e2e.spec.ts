@@ -38,9 +38,21 @@ test('3D Studio Hub (PBR models, Achievements, Journey & Notes, and Book entry)'
   await lampBtn.click();
   await expect(lampBtn).toHaveAttribute('aria-pressed', 'true');
 
-  // Verify Quick Contact & CV Modal opens cleanly from HUD/Portrait trigger & closes via button
+  // Verify Quick Contact & CV Modal opens cleanly from HUD/Portrait trigger & exposes 1-click PDF CV + social links
   await page.locator('[data-testid="hub-contact-btn"]').click();
   await expect(page.locator('[data-testid="contact-card-modal"]')).toBeVisible();
+  await expect(page.locator('[data-testid="contact-download-cv"]')).toHaveAttribute(
+    'href',
+    '/cv/Le-Bao-Software-Developer-CV.pdf'
+  );
+  await expect(page.locator('[data-testid="contact-link-linkedin"]')).toHaveAttribute(
+    'href',
+    'https://www.linkedin.com/in/lebao2612/'
+  );
+  await expect(page.locator('[data-testid="contact-link-facebook"]')).toHaveAttribute(
+    'href',
+    'https://www.facebook.com/le.baoo.873510'
+  );
   await page.locator('[data-testid="contact-copy-email"]').click();
   await page.locator('[data-testid="contact-modal-close"]').click();
   await expect(page.locator('[data-testid="contact-card-modal"]')).toBeHidden();
@@ -74,10 +86,11 @@ test('3D Studio Hub (PBR models, Achievements, Journey & Notes, and Book entry)'
 
   await page.screenshot({ path: 'test-results/e2e/00-studio-3d-hub.png' });
 
-  // 0a. Open OBJ1 (Achievements), inspect Engineering Case Study modal, and verify category filters
+  // 0a. Open OBJ1 (Achievements), inspect visual previews + Engineering Case Study modal, and verify filters
   await page.locator('[data-testid="hub-object-achievements"]').click();
   await expect(page.locator('[data-testid="achievements-view"]')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('[data-testid="achievement-card-e-community"]')).toBeVisible();
+  await expect(page.locator('[data-testid="project-preview-portfolio-3d-studio"]')).toBeVisible();
   await page.locator('[data-testid="achievement-detail-btn-e-community"]').click();
   await expect(page.locator('[data-testid="achievement-case-study-modal"]')).toBeVisible();
   await expect(page.locator('[data-testid="achievement-case-study-modal"]')).toContainText('Socket.io + WebRTC');

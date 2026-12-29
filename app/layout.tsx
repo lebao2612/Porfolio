@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "https://lebao-portfolio.vercel.app"
+    process.env.NEXT_PUBLIC_SITE_URL || "https://porfolio-coral-eta.vercel.app"
   ),
   title: "Le Bao — Midnight Atelier 3D Interactive Portfolio",
   description:

@@ -111,14 +111,19 @@ export default function ContactCardModal({
           {profile.location}.
         </p>
 
-        {/* Direct Contact Rows */}
+        {/* Direct Contact Info */}
         <div className="mt-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
             <div className="min-w-0">
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-slate-400">
                 Email
               </p>
-              <p className="truncate font-mono text-xs text-slate-100">{profile.email}</p>
+              <a
+                href={`mailto:${profile.email}`}
+                className="block truncate font-mono text-xs text-slate-100 transition-colors hover:text-[#f2d69d]"
+              >
+                {profile.email}
+              </a>
             </div>
             <button
               type="button"
@@ -139,28 +144,93 @@ export default function ContactCardModal({
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
             <div className="min-w-0">
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-slate-400">
-                {isVi ? "Điện thoại" : "Phone"}
+                {isVi ? "Điện thoại / Zalo" : "Phone / Zalo"}
               </p>
-              <p className="truncate font-mono text-xs text-slate-100">{profile.phone}</p>
+              <a
+                href={profile.phoneHref}
+                className="block truncate font-mono text-xs text-slate-100 transition-colors hover:text-[#f2d69d]"
+              >
+                {profile.phone}
+              </a>
             </div>
-            <button
-              type="button"
-              onClick={() => copyValue("phone", profile.phone)}
-              className="shrink-0 cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 font-mono text-[11px] font-medium text-slate-200 transition-colors hover:bg-white/10"
-            >
-              {copiedField === "phone"
-                ? isVi
-                  ? "Đã chép ✓"
-                  : "Copied ✓"
-                : isVi
-                  ? "Sao chép"
-                  : "Copy"}
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {profile.zaloHref && (
+                <a
+                  href={profile.zaloHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-xl border border-sky-400/35 bg-sky-500/12 px-2.5 py-1.5 font-mono text-[11px] font-medium text-sky-200 transition-colors hover:bg-sky-500/22"
+                >
+                  Zalo ↗
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => copyValue("phone", profile.phone)}
+                className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 font-mono text-[11px] font-medium text-slate-200 transition-colors hover:bg-white/10"
+              >
+                {copiedField === "phone"
+                  ? isVi
+                    ? "Đã chép ✓"
+                    : "Copied ✓"
+                  : isVi
+                    ? "Sao chép"
+                    : "Copy"}
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        {/* Social & Professional Profiles */}
+        <div className="mt-3.5 grid grid-cols-3 gap-2">
+          {profile.linkedin && (
+            <a
+              href={profile.linkedin}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="contact-link-linkedin"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2 font-mono text-[11px] font-medium text-sky-200 transition-colors hover:border-sky-300/55 hover:bg-sky-500/18"
+            >
+              <span>LinkedIn</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          )}
+          {profile.facebook && (
+            <a
+              href={profile.facebook}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="contact-link-facebook"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-indigo-400/25 bg-indigo-500/10 px-3 py-2 font-mono text-[11px] font-medium text-indigo-200 transition-colors hover:border-indigo-300/55 hover:bg-indigo-500/18"
+            >
+              <span>Facebook</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          )}
+          <a
+            href={profile.github}
+            target="_blank"
+            rel="noreferrer"
+            data-testid="contact-link-github"
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3 py-2 font-mono text-[11px] font-medium text-slate-200 transition-colors hover:border-[#e5c994]/50 hover:bg-white/10 hover:text-white"
+          >
+            <span>GitHub</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+
+        {/* Resume Action Buttons */}
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <a
+            href={profile.cvPdfUrl}
+            download="Le-Bao-Software-Developer-CV.pdf"
+            data-testid="contact-download-cv"
+            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#e5c994]/60 bg-gradient-to-r from-[#d4b075]/28 to-[#e5c994]/20 px-4 py-2.5 text-xs font-semibold text-[#fdf2dc] shadow-[0_8px_24px_rgba(212,176,117,0.20)] transition-all hover:border-[#e5c994] hover:from-[#d4b075]/38 hover:to-[#e5c994]/30"
+          >
+            <span>⬇</span>
+            <span>{isVi ? "Tải CV PDF (ATS)" : "Download CV (PDF)"}</span>
+          </a>
+
           <button
             type="button"
             data-testid="contact-open-resume"
@@ -168,32 +238,15 @@ export default function ContactCardModal({
               onClose();
               onOpenQuickResume();
             }}
-            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#e5c994]/55 bg-gradient-to-r from-[#d4b075]/25 to-[#e5c994]/18 px-4 py-2.5 text-xs font-semibold text-[#fdf2dc] shadow-[0_8px_24px_rgba(212,176,117,0.18)] transition-all hover:border-[#e5c994] hover:from-[#d4b075]/35 hover:to-[#e5c994]/28"
+            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:border-white/30 hover:bg-white/[0.11]"
           >
             <span>📄</span>
-            <span>{isVi ? "Xem & In CV Nhanh" : "Quick CV / Resume"}</span>
+            <span>{isVi ? "Xem CV Nhanh" : "Quick Reader CV"}</span>
           </button>
-
-          <a
-            href={`mailto:${profile.email}?subject=${encodeURIComponent(
-              "Software Developer Opportunity — Le Bao"
-            )}`}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:border-white/30 hover:bg-white/[0.11]"
-          >
-            <span>✉️</span>
-            <span>{isVi ? "Gửi Email ngay" : "Send Email"}</span>
-          </a>
         </div>
 
         <div className="mt-3 flex items-center justify-between border-t border-white/8 pt-3 font-mono text-[11px] text-slate-400">
-          <a
-            href={profile.github}
-            target="_blank"
-            rel="noreferrer"
-            className="transition-colors hover:text-[#e5c994]"
-          >
-            GitHub · @lebao2612 ↗
-          </a>
+          <span>{profile.location}</span>
           <span className="text-slate-500">
             {isVi ? "Nhấn Esc để đóng" : "Press Esc to close"}
           </span>

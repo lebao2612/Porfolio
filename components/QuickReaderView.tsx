@@ -103,6 +103,47 @@ export default function QuickReaderView({
         </svg>
       ),
     },
+    ...(profile.linkedin
+      ? [
+          {
+            label: "LinkedIn",
+            href: profile.linkedin,
+            icon: (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6Z" strokeLinecap="round" strokeLinejoin="round" />
+                <rect x="2" y="9" width="4" height="12" />
+                <circle cx="4" cy="4" r="2" />
+              </svg>
+            ),
+          },
+        ]
+      : []),
+    ...(profile.facebook
+      ? [
+          {
+            label: "Facebook",
+            href: profile.facebook,
+            icon: (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3Z" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ),
+          },
+        ]
+      : []),
+    ...(profile.zaloHref
+      ? [
+          {
+            label: "Zalo",
+            href: profile.zaloHref,
+            icon: (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.3-4.6A8.5 8.5 0 1 1 21 11.5Z" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ),
+          },
+        ]
+      : []),
     {
       label: "Phone",
       href: profile.phoneHref,
@@ -245,8 +286,15 @@ export default function QuickReaderView({
 
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <a
-              href="#reader-experience"
+              href={profile.cvPdfUrl}
+              download="Le-Bao-Software-Developer-CV.pdf"
               className="rounded-xl bg-indigo-400 px-5 py-3 text-sm font-semibold text-black transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-300"
+            >
+              ⬇ {locale === "vi" ? "Tải CV PDF" : "Download CV (PDF)"}
+            </a>
+            <a
+              href="#reader-experience"
+              className="reader-cta-outline rounded-xl border border-white/10 bg-white/4 px-5 py-3 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-400/35 hover:bg-white/8"
             >
               {r.viewExperience}
             </a>

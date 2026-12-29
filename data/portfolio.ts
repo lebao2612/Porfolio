@@ -230,6 +230,11 @@ export interface PortfolioProfile {
   phone: string;
   phoneHref: string;
   github: string;
+  linkedin?: string;
+  facebook?: string;
+  zalo?: string;
+  zaloHref?: string;
+  cvPdfUrl: string;
   avatar: string;
   education: {
     university: string;
@@ -262,6 +267,11 @@ const SHARED_LINKS = {
   phone: "0932360257",
   phoneHref: "tel:+84932360257",
   github: "https://github.com/lebao2612",
+  linkedin: "https://www.linkedin.com/in/lebao2612/",
+  facebook: "https://www.facebook.com/le.baoo.873510",
+  zalo: "0932360257",
+  zaloHref: "https://zalo.me/0932360257",
+  cvPdfUrl: "/cv/Le-Bao-Software-Developer-CV.pdf",
   avatar: "/assets/avatar.jpg",
 };
 

@@ -22,6 +22,7 @@ import {
   type ChillRainAudioController,
 } from "@/lib/rainAudio";
 import { createLofiAudio, type LofiAudioController } from "@/lib/lofiAudio";
+import AtelierMistOverlay from "./AtelierMistOverlay";
 
 type InteractivePropAction = "toggle-lamp" | "open-contact";
 
@@ -300,7 +301,7 @@ export default function Studio3DScene({
       loopControlRef.current.startPickup(id);
       veilTimerRef.current = window.setTimeout(() => {
         setShowTransitionVeil(true);
-      }, 2020);
+      }, 1860);
       enterTimerRef.current = window.setTimeout(() => {
         onSelectRef.current(id);
       }, 2340);
@@ -308,7 +309,7 @@ export default function Studio3DScene({
       setShowTransitionVeil(true);
       enterTimerRef.current = window.setTimeout(() => {
         onSelectRef.current(id);
-      }, 360);
+      }, 420);
     }
   }, []);
 
@@ -394,6 +395,13 @@ export default function Studio3DScene({
     }
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.96;
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      if (!isDisposed) {
+        setWebglFailed(true);
+      }
+    };
+    renderer.domElement.addEventListener("webglcontextlost", handleContextLost, false);
     container.appendChild(renderer.domElement);
 
     const postFX = createCinematicPostFX({
@@ -1661,6 +1669,7 @@ return () => {
       }
     }
   });
+  renderer.domElement.removeEventListener("webglcontextlost", handleContextLost);
   renderer.dispose();
   if (renderer.domElement.parentNode === container) {
     container.removeChild(renderer.domElement);
@@ -1676,7 +1685,7 @@ return (
     data-testid="studio-3d-hub"
     className="desk-stage relative flex min-h-dvh w-full flex-col justify-between overflow-hidden select-none"
   >
-    {/* Three.js WebGL Canvas Layer */}
+    {/* Three.js WebGL Canvas Layer (with graceful Editorial Midnight Atelier fallback if WebGL is blocked) */}
     {!webglFailed ? (
       <div
         ref={canvasHostRef}
@@ -1684,7 +1693,14 @@ return (
         className="absolute inset-0 z-0 h-full w-full touch-none"
       />
     ) : (
-      <div className="desk-grid absolute inset-0 z-0" />
+      <div
+        data-testid="studio-webgl-fallback"
+        className="absolute inset-0 z-0 bg-cover bg-center"
+        style={{
+          backgroundImage:
+            "linear-gradient(180deg, rgba(5,7,14,0.68) 0%, rgba(5,7,14,0.52) 50%, rgba(5,7,14,0.86) 100%), url('/assets/og-midnight-atelier.jpg')",
+        }}
+      />
     )}
 
     {/* Subtle cinematic vignette overlay */}
@@ -1696,51 +1712,29 @@ return (
       }}
     />
 
-    {/* Editorial Midnight Atelier Loading Curtain (fades smoothly once the 6 hero desk models are ready) */}
-    <div
-      data-testid="studio-loading-curtain"
-      aria-hidden={!isLoadingModels}
-      className={`pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#05070e]/95 px-6 text-center backdrop-blur-md transition-opacity duration-500 ${isLoadingModels ? "opacity-100" : "opacity-0"
-        }`}
-    >
-      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#d4b075]/50 bg-[#101528]/90 font-serif text-xl font-bold text-[#e5c994] shadow-[0_0_36px_rgba(212,176,117,0.22)]">
-        LB
-      </div>
-      <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.32em] text-[#e5c994]/85">
-        {studio.hub.eyebrow}
-      </p>
-      <p className="mt-1.5 font-serif text-xl font-semibold text-white sm:text-2xl">
-        {studio.hub.title}
-      </p>
-      <div className="mt-5 h-1 w-56 overflow-hidden rounded-full bg-white/10">
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-[#b88f4c] via-[#e5c994] to-[#f7e2b5] transition-[width] duration-300 ease-out"
-          style={{ width: `${Math.min(100, Math.round((modelsLoadedCount / 6) * 100))}%` }}
-        />
-      </div>
-      <p className="mt-2.5 font-mono text-[11px] text-slate-400">
-        {locale === "vi"
-          ? `Đang chuẩn bị bàn làm việc 3D (${Math.min(modelsLoadedCount, 6)}/6)...`
-          : `Preparing 3D studio desk (${Math.min(modelsLoadedCount, 6)}/6)...`}
-      </p>
-    </div>
+    {/* Atmospheric Midnight Mist & Rotating Brass Compass Loading Curtain */}
+    <AtelierMistOverlay
+      testId="studio-loading-curtain"
+      visible={isLoadingModels}
+      mode="loading"
+      eyebrow={studio.hub.eyebrow}
+      title={studio.hub.title}
+      progressPct={Math.round((modelsLoadedCount / 6) * 100)}
+      statusText={
+        locale === "vi"
+          ? `Đang chuẩn bị căn phòng 3D (${Math.min(modelsLoadedCount, 6)}/6)...`
+          : `Preparing 3D studio room (${Math.min(modelsLoadedCount, 6)}/6)...`
+      }
+    />
 
-    {/* Camera-entering transition veil (fades in ONLY at the peak of the POV hand lift) */}
-    <div
-      className={`pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#060913]/85 backdrop-blur-sm transition-opacity duration-250 ${showTransitionVeil ? "opacity-100" : "opacity-0"
-        }`}
-    >
-      {enteringId && showTransitionVeil && (
-        <div className="flex flex-col items-center gap-2 text-center">
-          <span className="font-mono text-xs uppercase tracking-[0.28em] text-[#e5c994]">
-            {studio.hub.enteringPrefix}
-          </span>
-          <p className="font-serif text-3xl font-bold text-white sm:text-4xl">
-            {studio.hub.objects[enteringId].title}
-          </p>
-        </div>
-      )}
-    </div>
+    {/* Ethereal Mist & Brass Compass Transition Veil (sweeps in at the peak of the POV hand lift) */}
+    <AtelierMistOverlay
+      testId="studio-transition-veil"
+      visible={Boolean(enteringId && showTransitionVeil)}
+      mode="transition"
+      eyebrow={studio.hub.enteringPrefix}
+      title={enteringId ? studio.hub.objects[enteringId].title : studio.hub.title}
+    />
 
     {/* Top Studio HUD Header (full-width, wrap-safe on mobile portrait and expansive on 21:9 ultrawide) */}
     <header className="relative z-20 flex w-full flex-wrap items-center justify-between gap-2 px-3 pt-3 sm:flex-nowrap sm:gap-3 sm:px-8 sm:pt-6">
