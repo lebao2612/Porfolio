@@ -18,16 +18,16 @@ function createArchitecturalBlueprintTexture(): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
 
-  // Deep midnight slate architectural paper background
+  // Deep obsidian-midnight architectural paper background (no flat bright grey box!)
   const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 40, w * 0.5, h * 0.5, w * 0.65);
-  bg.addColorStop(0, "#1c2434");
-  bg.addColorStop(0.6, "#121824");
-  bg.addColorStop(1, "#0b0f18");
+  bg.addColorStop(0, "#101520");
+  bg.addColorStop(0.6, "#090c14");
+  bg.addColorStop(1, "#05070c");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
   // Subtle architectural drafting grid
-  ctx.strokeStyle = "rgba(218, 184, 118, 0.07)";
+  ctx.strokeStyle = "rgba(210, 168, 98, 0.06)";
   ctx.lineWidth = 1;
   for (let x = 48; x < w - 48; x += 32) {
     ctx.beginPath();
@@ -42,11 +42,11 @@ function createArchitecturalBlueprintTexture(): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  // Outer fine gold architectural border
-  ctx.strokeStyle = "rgba(226, 192, 126, 0.55)";
+  // Outer fine antique-gold architectural border
+  ctx.strokeStyle = "rgba(210, 168, 98, 0.48)";
   ctx.lineWidth = 2;
   ctx.strokeRect(32, 32, w - 64, h - 64);
-  ctx.strokeStyle = "rgba(226, 192, 126, 0.22)";
+  ctx.strokeStyle = "rgba(210, 168, 98, 0.18)";
   ctx.lineWidth = 1;
   ctx.strokeRect(42, 42, w - 84, h - 84);
 
@@ -169,9 +169,9 @@ function createWarmShelfWashTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext("2d")!;
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "rgba(255, 186, 94, 0.85)");
-  grad.addColorStop(0.24, "rgba(246, 152, 62, 0.44)");
-  grad.addColorStop(0.62, "rgba(196, 106, 36, 0.14)");
+  grad.addColorStop(0, "rgba(255, 162, 66, 0.70)");
+  grad.addColorStop(0.24, "rgba(218, 114, 30, 0.32)");
+  grad.addColorStop(0.62, "rgba(130, 58, 14, 0.09)");
   grad.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
@@ -236,23 +236,30 @@ export function createCenterWallDecor(options?: {
   const brassMat =
     options?.brassMat ??
     new THREE.MeshStandardMaterial({
-      color: 0xd4ad62,
-      roughness: 0.30,
+      color: 0xa07e42,
+      roughness: 0.36,
       metalness: 0.86,
+      envMapIntensity: 0.72,
     });
+  const darkBronzeMat = new THREE.MeshStandardMaterial({
+    color: 0x5c4628,
+    roughness: 0.46,
+    metalness: 0.76,
+    envMapIntensity: 0.55,
+  });
   const ledStripMat = new THREE.MeshBasicMaterial({
-    color: 0xffd592,
+    color: 0xd88836,
   });
 
   const buildFloatingShelf = (yPos: number, width: number, depth = 0.38) => {
     const shelfGroup = new THREE.Group();
     shelfGroup.position.set(0, yPos, depth * 0.5);
 
-    // Solid walnut plank
+    // Solid dark walnut plank
     const plank = new THREE.Mesh(new THREE.BoxGeometry(width, 0.088, depth), walnutMat);
     shelfGroup.add(plank);
 
-    // Subtle dark recessed top trim bevel
+    // Subtle dark recessed trim bevel
     const lip = new THREE.Mesh(
       new THREE.BoxGeometry(width + 0.02, 0.02, depth + 0.015),
       darkWalnutMat
@@ -260,34 +267,34 @@ export function createCenterWallDecor(options?: {
     lip.position.y = -0.042;
     shelfGroup.add(lip);
 
-    // Brushed brass brackets supporting the shelf flush against the brick wall
+    // Subtle aged-bronze brackets supporting the shelf flush against the brick wall (low glare)
     [-width * 0.36, width * 0.36].forEach((bx) => {
-      const vert = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.22, 0.024), brassMat);
-      vert.position.set(bx, -0.14, -depth * 0.5 + 0.018);
+      const vert = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.20, 0.022), darkBronzeMat);
+      vert.position.set(bx, -0.135, -depth * 0.5 + 0.018);
       shelfGroup.add(vert);
 
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, depth * 0.78), brassMat);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.022, depth * 0.74), darkBronzeMat);
       arm.position.set(bx, -0.054, -depth * 0.08);
       shelfGroup.add(arm);
     });
 
-    // Warm recessed under-shelf LED diffuser strip
-    const led = new THREE.Mesh(new THREE.BoxGeometry(width - 0.16, 0.014, 0.03), ledStripMat);
-    led.position.set(0, -0.05, -depth * 0.26);
+    // Warm recessed under-shelf amber LED diffuser strip
+    const led = new THREE.Mesh(new THREE.BoxGeometry(width - 0.24, 0.010, 0.022), ledStripMat);
+    led.position.set(0, -0.05, -depth * 0.30);
     shelfGroup.add(led);
 
-    // Rich warm amber downward brick-wall light wash matching the flanking bookcases
+    // Soft moody amber downward brick-wall light wash
     const wash = new THREE.Mesh(
-      new THREE.PlaneGeometry(width + 0.55, 1.15),
+      new THREE.PlaneGeometry(width + 0.48, 1.05),
       new THREE.MeshBasicMaterial({
         map: washTex,
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        opacity: 0.36,
+        opacity: 0.26,
       })
     );
-    wash.position.set(0, -0.60, -depth * 0.5 + 0.015);
+    wash.position.set(0, -0.54, -depth * 0.5 + 0.015);
     shelfGroup.add(wash);
 
     return shelfGroup;
@@ -301,26 +308,28 @@ export function createCenterWallDecor(options?: {
   group.add(buildFloatingShelf(lowerY, shelfW, 0.38));
 
   // --- UPPER SHELF DECOR (Warm handcrafted walnut, leather & brass matching flanking bookcases) ---
-  // 1. Center horizontal minimalist architectural wireframe frame leaning gently on upper shelf
+  // 1. Center horizontal moody dark-framed architectural wireframe study leaning gently on upper shelf
   const artGroup = new THREE.Group();
   artGroup.position.set(0.0, upperY + 0.45, 0.14);
   artGroup.rotation.x = -0.07;
 
-  const frameOuter = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.84, 0.05), darkWalnutMat);
+  const frameOuter = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.86, 0.055), darkWalnutMat);
   artGroup.add(frameOuter);
 
-  const brassTrim = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.78, 0.054), brassMat);
+  // Thin recessed antique-bronze inner fillet (replaces bright white-looking outline!)
+  const brassTrim = new THREE.Mesh(new THREE.BoxGeometry(1.20, 0.74, 0.058), darkBronzeMat);
   artGroup.add(brassTrim);
 
   const blueprintPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.18, 0.72),
+    new THREE.PlaneGeometry(1.16, 0.70),
     new THREE.MeshStandardMaterial({
       map: blueprintTex,
-      roughness: 0.52,
-      metalness: 0.06,
+      roughness: 0.62,
+      metalness: 0.04,
+      envMapIntensity: 0.20,
     })
   );
-  blueprintPlane.position.z = 0.03;
+  blueprintPlane.position.z = 0.032;
   artGroup.add(blueprintPlane);
   group.add(artGroup);
 
@@ -354,25 +363,25 @@ export function createCenterWallDecor(options?: {
     group.add(bookGroup);
   });
 
-  // 3. Right of upper shelf: warm smoked-glass Edison table lantern + slender turned brass vessel
-  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.055, 20), brassMat);
+  // 3. Right of upper shelf: warm smoked-glass Edison table lantern (HDR filament blooms softly in bokeh!)
+  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.055, 20), darkBronzeMat);
   lanternBase.position.set(1.04, upperY + 0.072, 0.20);
   group.add(lanternBase);
 
-  const lanternCap = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.105, 0.036, 20), brassMat);
+  const lanternCap = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.105, 0.036, 20), darkBronzeMat);
   lanternCap.position.set(1.04, upperY + 0.38, 0.20);
   group.add(lanternCap);
 
   const lanternGlass = new THREE.Mesh(
     new THREE.CylinderGeometry(0.088, 0.092, 0.27, 20),
     new THREE.MeshStandardMaterial({
-      color: 0xffd291,
-      emissive: new THREE.Color(0xff942e),
-      emissiveIntensity: 0.95,
-      roughness: 0.20,
+      color: 0xffba66,
+      emissive: new THREE.Color(0xff841c),
+      emissiveIntensity: 1.85,
+      roughness: 0.22,
       metalness: 0.1,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.56,
     })
   );
   lanternGlass.position.set(1.04, upperY + 0.23, 0.20);
@@ -380,20 +389,21 @@ export function createCenterWallDecor(options?: {
 
   const lanternCore = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.018, 0.075, 6, 10),
-    new THREE.MeshBasicMaterial({ color: 0xfff0c8 })
+    new THREE.MeshBasicMaterial({ color: 0xffecc2 })
   );
   lanternCore.position.set(1.04, upperY + 0.21, 0.20);
   group.add(lanternCore);
 
-  const darkBronzeMat = new THREE.MeshStandardMaterial({
-    color: 0x3b2a1e,
-    roughness: 0.42,
-    metalness: 0.65,
+  const vesselMat = new THREE.MeshStandardMaterial({
+    color: 0x241913,
+    roughness: 0.48,
+    metalness: 0.55,
+    envMapIntensity: 0.35,
   });
-  const vesselBody = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.088, 0.22, 20), darkBronzeMat);
+  const vesselBody = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.088, 0.22, 20), vesselMat);
   vesselBody.position.set(1.30, upperY + 0.155, 0.18);
   group.add(vesselBody);
-  const vesselRim = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 8, 20), brassMat);
+  const vesselRim = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 8, 20), darkBronzeMat);
   vesselRim.rotation.x = Math.PI / 2;
   vesselRim.position.set(1.30, upperY + 0.265, 0.18);
   group.add(vesselRim);
@@ -460,13 +470,13 @@ export function createCenterWallDecor(options?: {
   group.add(sconceArm);
 
   const sconceWash = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, 1.5),
+    new THREE.PlaneGeometry(3.0, 1.4),
     new THREE.MeshBasicMaterial({
       map: washTex,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      opacity: 0.34,
+      opacity: 0.26,
     })
   );
   sconceWash.position.set(0, upperY + 0.36, 0.015);

@@ -11,6 +11,7 @@ import { attachGoldFoilDecalToBook } from "./createBookDecal";
 import { createTabletopAvatarTexture } from "./createPortraitFrame";
 import { createAtelierRoom } from "./createAtelierRoom";
 import { createWindowRainSystem } from "./createRainEffects";
+import { createCinematicPostFX } from "./createCinematicPostFX";
 import {
   createHandPickupController,
   type HandPickupController,
@@ -336,9 +337,8 @@ export default function Studio3DScene({
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    renderer.setPixelRatio(
-      isSoftwareWebGL ? 0.45 : Math.min(window.devicePixelRatio || 1, 2)
-    );
+    const activePixelRatio = isSoftwareWebGL ? 0.45 : Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(activePixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -347,18 +347,28 @@ export default function Studio3DScene({
       renderer.shadowMap.needsUpdate = true;
     }
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 0.96;
     container.appendChild(renderer.domElement);
 
+    const postFX = createCinematicPostFX({
+      renderer,
+      width,
+      height,
+      pixelRatio: activePixelRatio,
+      isSoftwareWebGL,
+    });
+
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x070a12);
+    scene.background = new THREE.Color(0x05070d);
+    // Atmospheric midnight depth haze separates the razor-sharp desk foreground from the moody shadowed room
+    scene.fog = new THREE.FogExp2(0x06070d, 0.044);
 
     // Real PBR Environment Map (IBL) via PMREMGenerator + RoomEnvironment
-    // Slightly toned down so the real Desk Lamp SpotLight & shadows drive dramatic 3D contrast
+    // Kept moody & low so localized Edison tungsten pools & shadows carve true chiaroscuro contrast
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.52;
+    scene.environmentIntensity = 0.22;
     pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 80);
@@ -379,7 +389,7 @@ export default function Studio3DScene({
 
     const cityTex = texLoader.load("/assets/city-skyline-night.webp", () => {
       if (!isDisposed && isSoftwareWebGL) {
-        renderer.render(scene, camera);
+        postFX.render(scene, camera, 0);
       }
     });
     cityTex.colorSpace = THREE.SRGBColorSpace;
@@ -443,6 +453,7 @@ export default function Studio3DScene({
         baseCamTarget.y - baseCamPos.y,
         baseCamPos.z - baseCamTarget.z
       );
+      postFX.setFocusDistance(baseCamPos.distanceTo(baseCamTarget));
     };
     updateResponsiveCamera(width, height);
     camera.position.copy(baseCamPos);
@@ -461,18 +472,18 @@ export default function Studio3DScene({
     studioFloor.receiveShadow = true;
     scene.add(studioFloor);
 
-    // 2. Physically-Motivated 3D Lighting Rig (Hero Desk Lamp SpotLight + Real Directional Shadows)
-    const hemiLight = new THREE.HemisphereLight(0x8aa8e8, 0x160d07, 0.28);
+    // 2. Cinema Chiaroscuro Midnight Lighting Rig
+    //    Localized pools illuminate the sharp desk foreground while background brick & bookcases fall into velvety shadow.
+    const hemiLight = new THREE.HemisphereLight(0x5274b5, 0x0e0805, 0.11);
     scene.add(hemiLight);
 
-    // HERO LIGHT 1: Warm Edison PointLight seated directly inside the lampshade (creates localized warm glow pool)
-    const pipeLampLight = new THREE.PointLight(0xffb558, 7.8, 7.5, 1.75);
+    // HERO LIGHT 1: Warm incandescent Edison PointLight seated inside the left pipe lampshade
+    const pipeLampLight = new THREE.PointLight(0xffa63d, 12.2, 7.6, 1.8);
     pipeLampLight.position.set(-2.58, 1.48, -0.58);
     scene.add(pipeLampLight);
 
-    // HERO LIGHT 2: Aligned shadow-casting key light matching the exact diagonal beam from the desk lamp!
-    // Casts crisp long 3D shadows from the lamp across the FIFA trophy, book, and compass at 60 FPS.
-    const lampShadowLight = new THREE.DirectionalLight(0xffc97d, 1.72);
+    // HERO LIGHT 2: Soft directional shadow caster aligned with the desk lamp beam (kept restrained so back walls stay moody!)
+    const lampShadowLight = new THREE.DirectionalLight(0xffbd68, 0.88);
     lampShadowLight.position.set(-6.2, 3.3, -1.9);
     lampShadowLight.castShadow = true;
     const shadowRes = isSoftwareWebGL ? 512 : 1024;
@@ -487,19 +498,19 @@ export default function Studio3DScene({
     lampShadowLight.shadow.normalBias = 0.018;
     scene.add(lampShadowLight);
 
-    // Cool rainy night window rim light from far-left (carves cool silver-blue edge on pipe lamp & trophy)
-    const windowCoolLight = new THREE.DirectionalLight(0x6e98f0, 0.58);
+    // Cool rainy night window rim light from far-left (subtle idle moonlight, dramatic flash during lightning strikes!)
+    const windowCoolLight = new THREE.DirectionalLight(0x5c88e6, 0.24);
     windowCoolLight.position.set(-7.2, 3.6, -1.8);
     scene.add(windowCoolLight);
 
-    // Warm Edison pendant backlight from the upper-right bookshelf (illuminates compass rim & brass details)
-    const rightPendantRim = new THREE.DirectionalLight(0xffb55e, 0.78);
-    rightPendantRim.position.set(4.5, 3.8, -3.0);
-    scene.add(rightPendantRim);
+    // Localized warm right-desk accent illuminating Brass Compass & Tabletop Portrait Frame (dies off before hitting back walls!)
+    const deskRightFill = new THREE.PointLight(0xffb566, 4.4, 5.8, 1.75);
+    deskRightFill.position.set(2.05, 1.95, 0.95);
+    scene.add(deskRightFill);
 
-    // Gentle front studio bounce so the leather book's gold-foil "BAO LE" embossing stays crisp & readable
-    const frontBounce = new THREE.DirectionalLight(0xf3d7a8, 0.38);
-    frontBounce.position.set(0.35, 2.4, 5.2);
+    // Tight localized front bounce kissing the leather Book gold-foil & POV gloved hands without flattening back brick walls
+    const frontBounce = new THREE.PointLight(0xf2d1a0, 1.85, 5.2, 1.8);
+    frontBounce.position.set(0.15, 1.55, 2.55);
     scene.add(frontBounce);
 
     // Smooth dynamic focus light that glides toward whichever object is hovered
@@ -718,11 +729,11 @@ export default function Studio3DScene({
         if (isDisposed) return;
         const tableObj = gltf.scene;
         fitModelToGround(tableObj, 8.3, true);
-        // Slightly warm & deepen walnut finish for moody midnight atelier photography
+        // Deepen walnut finish slightly for rich oiled dark-academia midnight desk photography
         tableObj.traverse((child) => {
           if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
-            child.material.color.setHex(0xc4ab92);
-            child.material.envMapIntensity = 0.78;
+            child.material.color.setHex(0xa88d76);
+            child.material.envMapIntensity = 0.65;
           }
         });
         scene.add(tableObj);
@@ -742,8 +753,8 @@ export default function Studio3DScene({
         trophyObj.rotation.y = 0.35;
         trophyObj.traverse((child) => {
           if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
-            // Preserve the trophy's authentic golden finish with rich studio IBL reflections
-            child.material.envMapIntensity = 1.8;
+            // Preserve authentic golden finish with crisp specular gleam in the dark moody room
+            child.material.envMapIntensity = 2.6;
             child.material.roughness = Math.max(child.material.roughness, 0.16);
           }
         });
@@ -813,9 +824,9 @@ export default function Studio3DScene({
             if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
               child.material.emissiveMap = null;
               child.material.color.setHex(0xffe6b8);
-              child.material.emissive = new THREE.Color(0xffb347);
-              child.material.emissiveIntensity = 1.85;
-              child.material.opacity = 0.52;
+              child.material.emissive = new THREE.Color(0xffaa38);
+              child.material.emissiveIntensity = 2.6;
+              child.material.opacity = 0.58;
               child.material.transparent = true;
               child.material.needsUpdate = true;
             }
@@ -898,7 +909,7 @@ export default function Studio3DScene({
     // 4f. Real Poly Haven 3D Tabletop Picture Frame (right desk corner) displaying user's avatar.jpg
     const tabletopAvatarTex = createTabletopAvatarTexture("/assets/avatar.jpg", () => {
       if (!isDisposed && isSoftwareWebGL) {
-        renderer.render(scene, camera);
+        postFX.render(scene, camera, 0);
       }
     });
     texturesToDispose.push(tabletopAvatarTex);
@@ -945,8 +956,8 @@ export default function Studio3DScene({
               child.material.needsUpdate = true;
             } else {
               // Dark wood moulding, real 3D physical ivory mat & brass back hinges
-              child.material.color.setHex(0xd4cabd);
-              child.material.envMapIntensity = 0.68;
+              child.material.color.setHex(0xb8aea0);
+              child.material.envMapIntensity = 0.45;
               child.material.needsUpdate = true;
             }
           }
@@ -1157,6 +1168,7 @@ export default function Studio3DScene({
         viewportSize.w = w;
         viewportSize.h = h;
         renderer.setSize(w, h);
+        postFX.resize(w, h, activePixelRatio);
         updateResponsiveCamera(w, h);
         camera.updateMatrixWorld();
         syncAnchorPins();
@@ -1309,7 +1321,7 @@ const animate = () => {
 
   // Subtle living flicker on the Edison filament bulb, warm desk lamp light & shadow key
   const flicker = Math.sin(t * 7.5) * 0.18 + Math.sin(t * 2.1) * 0.22;
-  pipeLampLight.intensity = 7.8 + flicker * 0.55;
+  pipeLampLight.intensity = 12.2 + flicker * 0.65;
   lampShadowLight.intensity = 1.72 + flicker * 0.08;
   if (lampGlowSprite) {
     const s = 0.68 + flicker * 0.06;
@@ -1377,9 +1389,9 @@ const animate = () => {
   const rainTelemetry = windowRainSystem.update(t, camera.position, roomWallGroup.position);
   const flash = rainTelemetry.flashIntensity;
   // Realistic 3D cool blue-white lightning light spill through the left window onto the desk, lamp, trophy & brick walls!
-  windowCoolLight.intensity = 0.58 + flash * 3.85;
+  windowCoolLight.intensity = 0.24 + flash * 4.2;
   windowCoolLight.color.lerpColors(baseWindowLightColor, stormWindowLightColor, flash);
-  hemiLight.intensity = 0.28 + flash * 0.42;
+  hemiLight.intensity = 0.11 + flash * 0.46;
   atelierRoom.updateAtmosphere(t, flash);
   if (rainTelemetry.strikeTriggered) {
     rainAudioRef.current?.triggerThunder(rainTelemetry.strikeStrength);
@@ -1395,7 +1407,7 @@ const animate = () => {
   posAttr.needsUpdate = true;
 
   camera.updateMatrixWorld();
-  renderer.render(scene, camera);
+  postFX.render(scene, camera, t);
   syncAnchorPins();
 
   scheduleNextFrame();
@@ -1438,6 +1450,7 @@ loopControlRef.current = {
       viewportSize.w = w;
       viewportSize.h = h;
       renderer.setSize(w, h);
+      postFX.resize(w, h, activePixelRatio);
       updateResponsiveCamera(w, h);
     }
     camera.position.copy(baseCamPos);
@@ -1475,6 +1488,7 @@ return () => {
   renderer.domElement.removeEventListener("dblclick", onDoubleClick);
 
   envRT.dispose();
+  postFX.dispose();
   windowRainSystem.dispose();
   handPickup.dispose();
   texturesToDispose.forEach((tex) => tex.dispose());

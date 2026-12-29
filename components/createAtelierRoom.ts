@@ -41,9 +41,9 @@ function createBookcaseWashTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext("2d")!;
 
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "rgba(255, 184, 92, 0.72)");
-  grad.addColorStop(0.24, "rgba(232, 136, 46, 0.34)");
-  grad.addColorStop(0.65, "rgba(150, 74, 20, 0.10)");
+  grad.addColorStop(0, "rgba(255, 162, 68, 0.72)");
+  grad.addColorStop(0.22, "rgba(218, 114, 30, 0.34)");
+  grad.addColorStop(0.62, "rgba(128, 56, 14, 0.10)");
   grad.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
@@ -51,8 +51,8 @@ function createBookcaseWashTexture(): THREE.CanvasTexture {
   ctx.globalCompositeOperation = "destination-in";
   const hMask = ctx.createLinearGradient(0, 0, 256, 0);
   hMask.addColorStop(0, "rgba(0,0,0,0)");
-  hMask.addColorStop(0.10, "rgba(0,0,0,1)");
-  hMask.addColorStop(0.90, "rgba(0,0,0,1)");
+  hMask.addColorStop(0.14, "rgba(0,0,0,1)");
+  hMask.addColorStop(0.86, "rgba(0,0,0,1)");
   hMask.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = hMask;
   ctx.fillRect(0, 0, 256, 256);
@@ -96,27 +96,33 @@ function placeClonedProp(
     if (child instanceof THREE.Mesh) {
       child.castShadow = false;
       child.receiveShadow = false;
-      if (slot.tintHex !== undefined) {
+      const isWhitePot =
+        child.name.toLowerCase().includes("pot") ||
+        child.parent?.name.toLowerCase().includes("pot");
+      if (slot.tintHex !== undefined || isWhitePot) {
+        const targetTint = isWhitePot ? 0x453b34 : slot.tintHex!;
         if (Array.isArray(child.material)) {
           child.material = child.material.map((m) => {
             const c = m.clone();
             if (c instanceof THREE.MeshStandardMaterial) {
-              c.color.setHex(slot.tintHex!);
-              c.envMapIntensity = 0.42;
+              c.color.setHex(targetTint);
+              c.roughness = isWhitePot ? 0.86 : c.roughness;
+              c.envMapIntensity = 0.25;
             }
             return c;
           });
         } else if (child.material instanceof THREE.MeshStandardMaterial) {
           const c = child.material.clone();
-          c.color.setHex(slot.tintHex);
-          c.envMapIntensity = 0.42;
+          c.color.setHex(targetTint);
+          c.roughness = isWhitePot ? 0.86 : c.roughness;
+          c.envMapIntensity = 0.25;
           child.material = c;
         }
       } else {
         const mats = Array.isArray(child.material) ? child.material : [child.material];
         mats.forEach((m) => {
           if (m instanceof THREE.MeshStandardMaterial) {
-            m.envMapIntensity = 0.45;
+            m.envMapIntensity = 0.28;
           }
         });
       }
@@ -239,14 +245,14 @@ export function createAtelierRoom(params: {
   const brickMat = new THREE.MeshStandardMaterial({
     map: brickDiff,
     normalMap: brickNor,
-    normalScale: new THREE.Vector2(1.42, 1.42),
+    normalScale: new THREE.Vector2(1.52, 1.52),
     roughnessMap: brickArm,
     aoMap: brickArm,
-    aoMapIntensity: 0.82,
-    color: 0x5c463a, // Rich moody midnight-atelier weathered dark red-brown brick
-    roughness: 0.93,
+    aoMapIntensity: 0.90,
+    color: 0x3b2a22, // Deep velvety midnight-atelier weathered dark crimson-brown brick
+    roughness: 0.94,
     metalness: 0.02,
-    envMapIntensity: 0.32,
+    envMapIntensity: 0.20,
   });
 
   // 2. Dark Walnut Veneer PBR (built-in bookcases, center floating shelves, window sills, beams)
@@ -259,52 +265,52 @@ export function createAtelierRoom(params: {
     map: walnutDiff,
     roughnessMap: walnutArm,
     aoMap: walnutArm,
-    aoMapIntensity: 0.72,
-    color: 0x543a29, // Deep luxury dark-roast walnut cabinetry
-    roughness: 0.68,
+    aoMapIntensity: 0.80,
+    color: 0x3a2519, // Deep luxury espresso-walnut cabinetry
+    roughness: 0.72,
     metalness: 0.04,
-    envMapIntensity: 0.40,
+    envMapIntensity: 0.24,
   });
 
   const darkWalnutMat = new THREE.MeshStandardMaterial({
     map: walnutDiff,
     roughnessMap: walnutArm,
-    color: 0x2f1e15, // Recessed walnut back panels & shadow moldings
-    roughness: 0.80,
+    color: 0x1d120c, // Deep shadowed recessed walnut back panels & moldings
+    roughness: 0.84,
     metalness: 0.04,
-    envMapIntensity: 0.30,
+    envMapIntensity: 0.16,
   });
 
   const steelMat = new THREE.MeshStandardMaterial({
-    color: 0x161920,
-    roughness: 0.44,
-    metalness: 0.80,
-    envMapIntensity: 0.75,
+    color: 0x101318,
+    roughness: 0.46,
+    metalness: 0.82,
+    envMapIntensity: 0.55,
   });
 
   const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xd4ad62,
-    roughness: 0.30,
+    color: 0xa07e42, // Aged patinated antique brass (no bright plastic yellow glare)
+    roughness: 0.36,
     metalness: 0.86,
-    envMapIntensity: 1.0,
+    envMapIntensity: 0.82,
   });
 
   const ceilingMat = new THREE.MeshStandardMaterial({
-    color: 0x181310,
-    roughness: 0.92,
+    color: 0x0d0a08,
+    roughness: 0.95,
     metalness: 0.02,
-    envMapIntensity: 0.25,
+    envMapIntensity: 0.12,
   });
 
   const floorMat = new THREE.MeshStandardMaterial({
     map: walnutDiff,
-    color: 0x453224,
-    roughness: 0.75,
+    color: 0x261a12,
+    roughness: 0.78,
     metalness: 0.05,
-    envMapIntensity: 0.35,
+    envMapIntensity: 0.20,
   });
 
-  const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xffd796 });
+  const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xe69842 });
   const shelfWashTex = createBookcaseWashTexture();
   const pendantHaloTex = createPendantHaloTexture();
   textures.push(shelfWashTex, pendantHaloTex);
@@ -535,10 +541,10 @@ export function createAtelierRoom(params: {
       lip.position.set(0, sy - 0.072, CASE_Z_BACK + CASE_D - 0.02);
       bc.add(lip);
 
-      // Warm 2700K LED strip tucked under shelves 1..4 (illuminating shelves 0..3 below!)
+      // Warm 2400K LED strip tucked deeply behind the front shadow lip (soft amber glow, no harsh white stripe)
       if (idx >= 1) {
-        const led = new THREE.Mesh(new THREE.BoxGeometry(CASE_INNER_W - 0.12, 0.014, 0.026), ledStripMat);
-        led.position.set(0, sy - 0.078, CASE_Z_BACK + CASE_D * 0.62);
+        const led = new THREE.Mesh(new THREE.BoxGeometry(CASE_INNER_W - 0.22, 0.010, 0.020), ledStripMat);
+        led.position.set(0, sy - 0.068, CASE_Z_BACK + CASE_D * 0.45);
         bc.add(led);
 
         const bayH = sy - SHELF_YS[idx - 1] - 0.07;
@@ -549,7 +555,7 @@ export function createAtelierRoom(params: {
             transparent: true,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
-            opacity: 0.42,
+            opacity: 0.34,
           })
         );
         wash.position.set(0, sy - 0.072 - bayH * 0.5, CASE_Z_BACK + 0.055);
@@ -558,8 +564,8 @@ export function createAtelierRoom(params: {
     });
 
     // Top bay warm under-crown LED wash (for shelf 4 at y = 3.94)
-    const topLed = new THREE.Mesh(new THREE.BoxGeometry(CASE_INNER_W - 0.12, 0.014, 0.026), ledStripMat);
-    topLed.position.set(0, crownBot - 0.01, CASE_Z_BACK + CASE_D * 0.62);
+    const topLed = new THREE.Mesh(new THREE.BoxGeometry(CASE_INNER_W - 0.22, 0.010, 0.020), ledStripMat);
+    topLed.position.set(0, crownBot - 0.01, CASE_Z_BACK + CASE_D * 0.45);
     bc.add(topLed);
 
     const topBayH = crownBot - SHELF_YS[SHELF_YS.length - 1];
@@ -570,7 +576,7 @@ export function createAtelierRoom(params: {
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        opacity: 0.36,
+        opacity: 0.28,
       })
     );
     topWash.position.set(0, crownBot - topBayH * 0.5, CASE_Z_BACK + 0.055);
@@ -618,12 +624,12 @@ export function createAtelierRoom(params: {
   const bulbGlass = new THREE.Mesh(
     new THREE.SphereGeometry(0.095, 16, 14),
     new THREE.MeshStandardMaterial({
-      color: 0xffe4b2,
-      emissive: new THREE.Color(0xffa73b),
-      emissiveIntensity: 1.65,
+      color: 0xffd28c,
+      emissive: new THREE.Color(0xff9426),
+      emissiveIntensity: 2.6, // HDR glow triggers dreamy cinema bokeh & warm halation bloom!
       transparent: true,
-      opacity: 0.62,
-      roughness: 0.15,
+      opacity: 0.74,
+      roughness: 0.14,
     })
   );
   bulbGlass.scale.set(0.86, 1.25, 0.86);
@@ -631,8 +637,8 @@ export function createAtelierRoom(params: {
   group.add(bulbGlass);
 
   const bulbCore = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.014, 0.055, 6, 10),
-    new THREE.MeshBasicMaterial({ color: 0xfff8e2 })
+    new THREE.CapsuleGeometry(0.015, 0.055, 6, 10),
+    new THREE.MeshBasicMaterial({ color: 0xfff5d8 })
   );
   bulbCore.position.set(pendantX, pendantY - 0.10, pendantZ);
   group.add(bulbCore);
@@ -640,16 +646,27 @@ export function createAtelierRoom(params: {
   const pendantHalo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: pendantHaloTex,
-      color: 0xffc66e,
+      color: 0xffad48,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.82,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   );
   pendantHalo.position.set(pendantX, pendantY - 0.10, pendantZ);
-  pendantHalo.scale.set(0.95, 0.95, 1);
+  pendantHalo.scale.set(1.25, 1.25, 1);
   group.add(pendantHalo);
+
+  // Localized warm incandescent PointLight seated inside the hanging right Edison pendant
+  // (tight falloff creates a cozy golden pocket without flattening the surrounding midnight shadows!)
+  const pendantPointLight = new THREE.PointLight(0xff9c3c, 4.2, 6.2, 1.75);
+  pendantPointLight.position.set(pendantX, pendantY - 0.15, pendantZ + 0.45);
+  group.add(pendantPointLight);
+
+  // Subtle localized warm pocket grazing the left bookcase & dark brick corner
+  const leftShelfGlowLight = new THREE.PointLight(0xff9838, 2.2, 5.4, 1.85);
+  leftShelfGlowLight.position.set(LEFT_CASE_X + 0.1, 2.35, -3.15);
+  group.add(leftShelfGlowLight);
 
   // Architectural Brass Sconce on Right Brick Wall (visible when dragging right)
   const sconceZ = -1.2;
@@ -666,9 +683,9 @@ export function createAtelierRoom(params: {
   const rSconceShade = new THREE.Mesh(
     new THREE.CylinderGeometry(0.075, 0.075, 0.28, 16),
     new THREE.MeshStandardMaterial({
-      color: 0xffdfaa,
-      emissive: new THREE.Color(0xff9d3a),
-      emissiveIntensity: 1.15,
+      color: 0xffd292,
+      emissive: new THREE.Color(0xff8e26),
+      emissiveIntensity: 1.55,
       transparent: true,
       opacity: 0.72,
       roughness: 0.25,
@@ -678,68 +695,23 @@ export function createAtelierRoom(params: {
   group.add(rSconceShade);
 
   const rSconceWash = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.6, 2.8),
+    new THREE.PlaneGeometry(2.4, 2.6),
     new THREE.MeshBasicMaterial({
       map: shelfWashTex,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      opacity: 0.45,
+      opacity: 0.30,
     })
   );
   rSconceWash.rotation.y = -Math.PI / 2;
   rSconceWash.position.set(RIGHT_X - 0.025, sconceY - 0.55, sconceZ);
   group.add(rSconceWash);
 
-  // Single lean warm architectural fill light illuminating the back brick wall & twin walnut bookcases
-  // (keeps total active lights minimal for 60 FPS GPU & fast Software WebGL shader compilation)
-  const roomWarmLight = new THREE.PointLight(0xffb45c, 2.35, 13.5, 1.45);
-  roomWarmLight.position.set(0.4, 2.75, -1.95);
-  group.add(roomWarmLight);
-
-  // Subtle architectural miniature brass/walnut bookshelf accents so shelves look curated even before GLBs arrive
-  const addCuratedShelfAccents = () => {
-    // Mini architectural wood scale model on upper-left shelf (y = 2.98) — classic architect loft touch!
-    const modelGroup = new THREE.Group();
-    modelGroup.position.set(LEFT_CASE_X + 0.15, SHELF_YS[3], CASE_Z_CENTER);
-    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.035, 0.34), darkWalnutMat);
-    basePlinth.position.y = 0.018;
-    modelGroup.add(basePlinth);
-    const balsaMat = new THREE.MeshStandardMaterial({ color: 0x8a6d4f, roughness: 0.84 });
-    [
-      [-0.18, 0.16, 0.02, 0.18, 0.28, 0.18],
-      [0.02, 0.22, -0.02, 0.16, 0.40, 0.20],
-      [0.19, 0.12, 0.04, 0.16, 0.20, 0.16],
-    ].forEach(([x, y, z, w, h, d]) => {
-      const blk = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), balsaMat);
-      blk.position.set(x, y, z);
-      modelGroup.add(blk);
-    });
-    group.add(modelGroup);
-
-    // Matching modern wood architectural pavilion model on upper-right shelf (y = 2.98)
-    const modelR = new THREE.Group();
-    modelR.position.set(RIGHT_CASE_X - 0.42, SHELF_YS[3], CASE_Z_CENTER);
-    const plinthR = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.035, 0.34), darkWalnutMat);
-    plinthR.position.y = 0.018;
-    modelR.add(plinthR);
-    [
-      [-0.18, 0.18, 0.0, 0.22, 0.32, 0.18],
-      [0.08, 0.13, 0.02, 0.26, 0.22, 0.20],
-      [0.14, 0.27, -0.02, 0.14, 0.14, 0.16],
-    ].forEach(([x, y, z, w, h, d]) => {
-      const blk = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), balsaMat);
-      blk.position.set(x, y, z);
-      modelR.add(blk);
-    });
-    group.add(modelR);
-
-    // Subtle brass bookends & turned bronze vase on lower shelves
-    const vaseL = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.11, 0.34, 18), brassMat);
-    vaseL.position.set(LEFT_CASE_X + 0.88, SHELF_YS[0] + 0.17, CASE_Z_CENTER + 0.02);
-    group.add(vaseL);
-  };
-  addCuratedShelfAccents();
+  // Subtle dark bronze turned vase accent on lower-left shelf (all boxy primitive wood blocks removed!)
+  const vaseL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.105, 0.34, 20), brassMat);
+  vaseL.position.set(LEFT_CASE_X + 0.88, SHELF_YS[0] + 0.17, CASE_Z_CENTER + 0.02);
+  group.add(vaseL);
 
   // =========================================================================
   // 6. REAL 3D PROP SLOTS FOR POLY HAVEN / SKETCHFAB GLB MODELS
@@ -752,23 +724,26 @@ export function createAtelierRoom(params: {
     { position: new THREE.Vector3(RIGHT_CASE_X - 0.86, SHELF_YS[2], propZ), rotationY: 0.04, targetSize: 0.64 },
   ];
 
-  // Ultra-lean (840-tri) Multi-color Vintage Book rows facing their spines forward with warm dark-academia tones
+  // Ultra-lean (840-tri) Vintage Book rows facing their spines forward with deep moody dark-academia tones
   const vintageBookSlots: PropPlacementSlot[] = [
-    // Left bookcase
-    { position: new THREE.Vector3(LEFT_CASE_X - 0.08, SHELF_YS[2], propZ), rotationY: 0.0, targetSize: 0.56, tintHex: 0xa8927b },
-    { position: new THREE.Vector3(LEFT_CASE_X + 0.78, SHELF_YS[2], propZ), rotationY: 0.05, targetSize: 0.52, tintHex: 0x8f7b68 },
-    { position: new THREE.Vector3(LEFT_CASE_X - 0.78, SHELF_YS[1], propZ), rotationY: -0.04, targetSize: 0.58, tintHex: 0x9b846e },
-    { position: new THREE.Vector3(LEFT_CASE_X + 0.82, SHELF_YS[1], propZ), rotationY: 0.04, targetSize: 0.55, tintHex: 0x867462 },
-    { position: new THREE.Vector3(LEFT_CASE_X - 0.78, SHELF_YS[0], propZ), rotationY: -0.02, targetSize: 0.58, tintHex: 0x96806a },
-    { position: new THREE.Vector3(LEFT_CASE_X + 0.02, SHELF_YS[0], propZ), rotationY: 0.03, targetSize: 0.56, tintHex: 0xa58f79 },
-    { position: new THREE.Vector3(LEFT_CASE_X - 0.86, SHELF_YS[3], propZ), rotationY: 0.02, targetSize: 0.50, tintHex: 0x8f7a67 },
+    // Left bookcase (now populates upper shelf too instead of boxy CG blocks!)
+    { position: new THREE.Vector3(LEFT_CASE_X - 0.86, SHELF_YS[3], propZ), rotationY: 0.02, targetSize: 0.52, tintHex: 0x6f5a49 },
+    { position: new THREE.Vector3(LEFT_CASE_X - 0.04, SHELF_YS[3], propZ), rotationY: -0.04, targetSize: 0.56, tintHex: 0x5c4b3e },
+    { position: new THREE.Vector3(LEFT_CASE_X - 0.08, SHELF_YS[2], propZ), rotationY: 0.0, targetSize: 0.56, tintHex: 0x7a6452 },
+    { position: new THREE.Vector3(LEFT_CASE_X + 0.78, SHELF_YS[2], propZ), rotationY: 0.05, targetSize: 0.52, tintHex: 0x665445 },
+    { position: new THREE.Vector3(LEFT_CASE_X - 0.78, SHELF_YS[1], propZ), rotationY: -0.04, targetSize: 0.58, tintHex: 0x705b4a },
+    { position: new THREE.Vector3(LEFT_CASE_X + 0.82, SHELF_YS[1], propZ), rotationY: 0.04, targetSize: 0.55, tintHex: 0x5f4e40 },
+    { position: new THREE.Vector3(LEFT_CASE_X - 0.78, SHELF_YS[0], propZ), rotationY: -0.02, targetSize: 0.58, tintHex: 0x6d5848 },
+    { position: new THREE.Vector3(LEFT_CASE_X + 0.02, SHELF_YS[0], propZ), rotationY: 0.03, targetSize: 0.56, tintHex: 0x766150 },
     // Right bookcase
-    { position: new THREE.Vector3(RIGHT_CASE_X + 0.74, SHELF_YS[2], propZ), rotationY: -0.04, targetSize: 0.56, tintHex: 0x9c8671 },
-    { position: new THREE.Vector3(RIGHT_CASE_X - 0.84, SHELF_YS[1], propZ), rotationY: 0.04, targetSize: 0.58, tintHex: 0x8a7664 },
-    { position: new THREE.Vector3(RIGHT_CASE_X + 0.82, SHELF_YS[1], propZ), rotationY: -0.03, targetSize: 0.54, tintHex: 0xa38d77 },
-    { position: new THREE.Vector3(RIGHT_CASE_X - 0.75, SHELF_YS[0], propZ), rotationY: 0.02, targetSize: 0.56, tintHex: 0x8c7866 },
-    { position: new THREE.Vector3(RIGHT_CASE_X + 0.10, SHELF_YS[0], propZ), rotationY: 0.0, targetSize: 0.56, tintHex: 0x9a846f },
-    { position: new THREE.Vector3(RIGHT_CASE_X + 0.82, SHELF_YS[0], propZ), rotationY: 0.05, targetSize: 0.52, tintHex: 0x857362 },
+    { position: new THREE.Vector3(RIGHT_CASE_X - 0.76, SHELF_YS[3], propZ), rotationY: -0.03, targetSize: 0.54, tintHex: 0x665446 },
+    { position: new THREE.Vector3(RIGHT_CASE_X - 0.02, SHELF_YS[3], propZ), rotationY: 0.04, targetSize: 0.50, tintHex: 0x59493d },
+    { position: new THREE.Vector3(RIGHT_CASE_X + 0.74, SHELF_YS[2], propZ), rotationY: -0.04, targetSize: 0.56, tintHex: 0x735e4d },
+    { position: new THREE.Vector3(RIGHT_CASE_X - 0.84, SHELF_YS[1], propZ), rotationY: 0.04, targetSize: 0.58, tintHex: 0x635143 },
+    { position: new THREE.Vector3(RIGHT_CASE_X + 0.82, SHELF_YS[1], propZ), rotationY: -0.03, targetSize: 0.54, tintHex: 0x776251 },
+    { position: new THREE.Vector3(RIGHT_CASE_X - 0.75, SHELF_YS[0], propZ), rotationY: 0.02, targetSize: 0.56, tintHex: 0x645345 },
+    { position: new THREE.Vector3(RIGHT_CASE_X + 0.10, SHELF_YS[0], propZ), rotationY: 0.0, targetSize: 0.56, tintHex: 0x705c4b },
+    { position: new THREE.Vector3(RIGHT_CASE_X + 0.82, SHELF_YS[0], propZ), rotationY: 0.05, targetSize: 0.52, tintHex: 0x5d4c3f },
   ];
 
   // Real Poly Haven Vintage Rangefinder Cameras (signature Midnight Atelier prop on shelves!)
@@ -777,24 +752,24 @@ export function createAtelierRoom(params: {
     { position: new THREE.Vector3(RIGHT_CASE_X + 0.02, SHELF_YS[2], propZ + 0.04), rotationY: 0.42, targetSize: 0.44 },
   ];
 
-  // Real Poly Haven Potted Plants (on left rainy window sill + upper bookcases!)
+  // Real Poly Haven Potted Plants (dark charcoal studio planters on left rainy window sill & upper bookcases!)
   const plantSlots: PropPlacementSlot[] = [
     { position: new THREE.Vector3(LEFT_X - 0.05, WIN_Y_BOT + 0.085, 1.35), rotationY: 0.6, targetSize: 0.56 },
     { position: new THREE.Vector3(LEFT_CASE_X + 0.92, SHELF_YS[3], propZ + 0.02), rotationY: 0.8, targetSize: 0.46 },
-    { position: new THREE.Vector3(RIGHT_CASE_X + 0.56, SHELF_YS[3], propZ + 0.02), rotationY: -1.2, targetSize: 0.48 },
+    { position: new THREE.Vector3(RIGHT_CASE_X + 0.72, SHELF_YS[3], propZ + 0.02), rotationY: -1.2, targetSize: 0.48 },
   ];
 
-  const baseBrickColor = new THREE.Color(0x5c463a);
-  const stormBrickColor = new THREE.Color(0x88a4cc);
+  const baseBrickColor = new THREE.Color(0x3b2a22);
+  const stormBrickColor = new THREE.Color(0x6e8cb8);
 
   const updateAtmosphere = (elapsedSec: number, lightningFlash: number) => {
     // Gentle organic incandescent breathing on the hanging right Edison pendant
     const flicker = 0.95 + Math.sin(elapsedSec * 7.2) * 0.025 + Math.sin(elapsedSec * 15.8) * 0.015;
-    pendantHalo.material.opacity = 0.72 * flicker;
-    roomWarmLight.intensity = 2.35 * flicker;
+    pendantHalo.material.opacity = 0.80 * flicker;
+    pendantPointLight.intensity = 4.2 * flicker;
 
-    // Subtle cool blue-white storm tint on the real 3D brick walls during lightning strikes
-    brickMat.color.lerpColors(baseBrickColor, stormBrickColor, lightningFlash * 0.46);
+    // Dramatic cool blue-white storm illumination on the dark brick walls during lightning strikes
+    brickMat.color.lerpColors(baseBrickColor, stormBrickColor, lightningFlash * 0.55);
   };
 
   return {

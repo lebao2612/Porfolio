@@ -367,7 +367,11 @@ export function createWindowRainSystem(params: {
         color += vec3(0.95, 0.68, 0.34) * warmRefl;
         color = mix(color, vec3(0.11, 0.17, 0.27), 0.06 * (1.0 - clarity));
 
-        gl_FragColor = vec4(color, 1.0);
+        // Convert sRGB window shader color to linear HDR so the cinematic post-FX Depth-of-Field
+        // and ACES Filmic tone-mapping pipeline produces real glowing rainy city & lightning bokeh!
+        vec3 linearCol = pow(max(color, vec3(0.0)), vec3(2.2)) * 1.45;
+        linearCol *= (1.0 + uBoltFlash * 0.55);
+        gl_FragColor = vec4(linearCol, 1.0);
       }
     `,
   });
