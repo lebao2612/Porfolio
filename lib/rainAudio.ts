@@ -308,3 +308,64 @@ export function createChillRainAudio(): ChillRainAudioController {
     dispose,
   };
 }
+
+let sharedSwitchCtx: AudioContext | null = null;
+
+/**
+ * Zero-asset Web Audio API mechanical brass lamp switch click sound.
+ * Plays two crisp metallic transients ~20ms apart simulating a real pull-chain / toggle click.
+ */
+export function playLampSwitchSound(turningOn: boolean): void {
+  if (typeof window === "undefined") return;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+
+  try {
+    if (!sharedSwitchCtx || sharedSwitchCtx.state === "closed") {
+      sharedSwitchCtx = new AudioCtx();
+    }
+    const ctx = sharedSwitchCtx;
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+
+    const triggerClick = (offsetSec: number, freq: number, gainPeak: number) => {
+      const now = ctx.currentTime + offsetSec;
+      const len = Math.floor(ctx.sampleRate * 0.018);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.24));
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = freq;
+      filter.Q.value = 3.2;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(gainPeak, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.02);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now);
+    };
+
+    if (turningOn) {
+      triggerClick(0, 1950, 0.22);
+      triggerClick(0.022, 3100, 0.28);
+    } else {
+      triggerClick(0, 2600, 0.20);
+      triggerClick(0.02, 1550, 0.24);
+    }
+  } catch {
+    // Ignore restricted autoplay contexts
+  }
+}

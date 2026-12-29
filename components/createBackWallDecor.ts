@@ -200,9 +200,11 @@ export function createCenterWallDecor(options?: {
   walnutMat?: THREE.MeshStandardMaterial;
   darkWalnutMat?: THREE.MeshStandardMaterial;
   brassMat?: THREE.MeshStandardMaterial;
+  steelMat?: THREE.MeshStandardMaterial;
   upperY?: number;
   lowerY?: number;
   shelfW?: number;
+  ceilY?: number;
 }): BackWallDecorResult {
   const group = new THREE.Group();
   const textures: THREE.Texture[] = [];
@@ -251,20 +253,57 @@ export function createCenterWallDecor(options?: {
     color: 0xd88836,
   });
 
-  const buildFloatingShelf = (yPos: number, width: number, depth = 0.38) => {
+  const scaleHorizontalWoodBox = (
+    w: number,
+    h: number,
+    d: number,
+    offsetU = 0,
+    offsetV = 0
+  ) => {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    const uv = geo.attributes.uv;
+    const rep = 0.45;
+    const dims: Array<[number, number]> = [
+      [d, h],
+      [d, h],
+      [w, d],
+      [w, d],
+      [w, h],
+      [w, h],
+    ];
+    for (let f = 0; f < 6; f++) {
+      const [fw, fh] = dims[f];
+      for (let v = 0; v < 4; v++) {
+        const idx = f * 4 + v;
+        uv.setXY(
+          idx,
+          uv.getX(idx) * fw * rep + offsetU,
+          uv.getY(idx) * fh * rep + offsetV
+        );
+      }
+    }
+    uv.needsUpdate = true;
+    geo.setAttribute("uv2", uv);
+    return geo;
+  };
+
+  const buildFloatingShelf = (yPos: number, width: number, depth = 0.38, seed = 0) => {
     const shelfGroup = new THREE.Group();
     shelfGroup.position.set(0, yPos, depth * 0.5);
 
-    // Solid dark walnut plank
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(width, 0.088, depth), walnutMat);
+    // Solid weathered-timber plank with true horizontal grain scale
+    const plank = new THREE.Mesh(
+      scaleHorizontalWoodBox(width, 0.094, depth, seed * 0.27, seed * 0.33),
+      walnutMat
+    );
     shelfGroup.add(plank);
 
     // Subtle dark recessed trim bevel
     const lip = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.02, 0.02, depth + 0.015),
+      scaleHorizontalWoodBox(width + 0.02, 0.022, depth + 0.015, seed * 0.19, 0.5),
       darkWalnutMat
     );
-    lip.position.y = -0.042;
+    lip.position.y = -0.045;
     shelfGroup.add(lip);
 
     // Subtle aged-bronze brackets supporting the shelf flush against the brick wall (low glare)
@@ -283,15 +322,15 @@ export function createCenterWallDecor(options?: {
     led.position.set(0, -0.05, -depth * 0.30);
     shelfGroup.add(led);
 
-    // Soft moody amber downward brick-wall light wash
+    // Soft moody amber downward brick-wall light wash (restrained so real 3D raking lights sculpt the masonry)
     const wash = new THREE.Mesh(
-      new THREE.PlaneGeometry(width + 0.48, 1.05),
+      new THREE.PlaneGeometry(width + 0.42, 0.95),
       new THREE.MeshBasicMaterial({
         map: washTex,
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        opacity: 0.26,
+        opacity: 0.19,
       })
     );
     wash.position.set(0, -0.54, -depth * 0.5 + 0.015);
@@ -304,8 +343,8 @@ export function createCenterWallDecor(options?: {
   const upperY = options?.upperY ?? 1.92;
   const lowerY = options?.lowerY ?? 0.88;
   const shelfW = options?.shelfW ?? 3.1;
-  group.add(buildFloatingShelf(upperY, shelfW, 0.38));
-  group.add(buildFloatingShelf(lowerY, shelfW, 0.38));
+  group.add(buildFloatingShelf(upperY, shelfW, 0.38, 1));
+  group.add(buildFloatingShelf(lowerY, shelfW, 0.38, 2));
 
   // --- UPPER SHELF DECOR (Warm handcrafted walnut, leather & brass matching flanking bookcases) ---
   // 1. Center horizontal moody dark-framed architectural wireframe study leaning gently on upper shelf
@@ -469,17 +508,52 @@ export function createCenterWallDecor(options?: {
   sconceArm.position.set(0, upperY + 1.06, 0.12);
   group.add(sconceArm);
 
+  // Authentic vintage industrial loft 3D hardware: dark-iron electrical conduit pipe & clamp straps
+  // running vertically from the brass picture-light rosette up into the ceiling cornice + lower dado rail
+  const ironMat =
+    options?.steelMat ??
+    new THREE.MeshStandardMaterial({
+      color: 0x16181c,
+      roughness: 0.52,
+      metalness: 0.78,
+    });
+  const conduitTopY = (options?.ceilY ?? 5.15) - 0.14;
+  const conduitBotY = upperY + 1.06;
+  const conduitH = Math.max(0.4, conduitTopY - conduitBotY);
+  const conduitPipe = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.016, 0.016, conduitH, 10),
+    ironMat
+  );
+  conduitPipe.position.set(0, conduitBotY + conduitH * 0.5, 0.022);
+  group.add(conduitPipe);
+
+  // Cast-iron wall mounting clamps along the vertical conduit
+  [0.35, 0.72].forEach((frac) => {
+    const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.028, 0.036), ironMat);
+    clamp.position.set(0, conduitBotY + conduitH * frac, 0.02);
+    group.add(clamp);
+  });
+
+  // Architectural weathered-timber horizontal wainscot dado rail spanning the lower center alcove
+  const dadoRail = new THREE.Mesh(scaleHorizontalWoodBox(4.42, 0.09, 0.065, 0.12, 0.22), darkWalnutMat);
+  dadoRail.position.set(0, 0.44, 0.032);
+  group.add(dadoRail);
+
+  const dadoCap = new THREE.Mesh(scaleHorizontalWoodBox(4.42, 0.032, 0.088, 0.38, 0.64), walnutMat);
+  dadoCap.position.set(0, 0.495, 0.042);
+  group.add(dadoCap);
+
   const sconceWash = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.0, 1.4),
+    new THREE.PlaneGeometry(2.7, 1.25),
     new THREE.MeshBasicMaterial({
       map: washTex,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      opacity: 0.26,
+      opacity: 0.18,
     })
   );
-  sconceWash.position.set(0, upperY + 0.36, 0.015);
+  sconceWash.position.set(0, upperY + 0.38, 0.015);
   group.add(sconceWash);
 
   return { group, textures };

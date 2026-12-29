@@ -7,6 +7,8 @@ import Studio3DScene from "./Studio3DScene";
 import AchievementsView from "./AchievementsView";
 import JourneyView from "./JourneyView";
 import FlipbookPortfolio from "./FlipbookPortfolio";
+import ContactCardModal from "./ContactCardModal";
+import StudioCommandPalette from "./StudioCommandPalette";
 
 type ActiveView = "hub" | StudioSectionId;
 
@@ -54,6 +56,10 @@ export default function PortfolioExperience() {
   const [hubMounted, setHubMounted] = useState(false);
   const [locale, setLocaleState] = useState<Locale>("en");
   const [hydrated, setHydrated] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [bookStartReader, setBookStartReader] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
 
   const syncUrl = useCallback((nextView: ActiveView, nextLocale: Locale, push = false) => {
     if (typeof window === "undefined") return;
@@ -116,11 +122,48 @@ export default function PortfolioExperience() {
 
   const handleSelectSection = useCallback(
     (section: StudioSectionId) => {
+      setBookStartReader(false);
+      setSelectedProjectId(null);
       setActiveView(section);
       syncUrl(section, locale, true);
     },
     [locale, syncUrl]
   );
+
+  const handleOpenProjectCaseStudy = useCallback(
+    (projectId: string) => {
+      setSelectedProjectId(projectId);
+      setActiveView("achievements");
+      syncUrl("achievements", locale, true);
+    },
+    [locale, syncUrl]
+  );
+
+  useEffect(() => {
+    // Global Ctrl+K / Cmd+K shortcut across 3D Studio Hub, Achievements, and Journey views
+    // (When activeView === "book", FlipbookPortfolio handles Ctrl+K with book sheet jumping)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        if (activeView === "book") return;
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeView]);
+
+  const handleOpenQuickResume = useCallback(() => {
+    setBookStartReader(true);
+    setActiveView("book");
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams();
+      params.set("section", "book");
+      params.set("view", "reader");
+      if (locale === "vi") params.set("lang", "vi");
+      window.history.pushState(null, "", `${window.location.pathname}?${params.toString()}`);
+    }
+  }, [locale]);
 
   const handleBackToHub = useCallback(() => {
     setHubMounted(true);
@@ -143,6 +186,8 @@ export default function PortfolioExperience() {
             locale={locale}
             onChangeLocale={handleLocaleChange}
             onSelectSection={handleSelectSection}
+            onOpenContact={() => setContactOpen(true)}
+            onOpenPalette={() => setPaletteOpen(true)}
             isActive={activeView === "hub"}
           />
         </div>
@@ -150,10 +195,12 @@ export default function PortfolioExperience() {
 
       {activeView === "achievements" && (
         <AchievementsView
+          key={selectedProjectId ?? "achievements-default"}
           locale={locale}
           onChangeLocale={handleLocaleChange}
           onBackToHub={handleBackToHub}
           onNavigateSection={handleSelectSection}
+          initialProjectId={selectedProjectId}
         />
       )}
 
@@ -171,8 +218,29 @@ export default function PortfolioExperience() {
           onBackToHub={handleBackToHub}
           externalLocale={locale}
           onLocaleChange={setLocaleState}
+          initialReaderMode={bookStartReader}
         />
       )}
+
+      <ContactCardModal
+        open={contactOpen}
+        locale={locale}
+        onClose={() => setContactOpen(false)}
+        onOpenQuickResume={handleOpenQuickResume}
+      />
+
+      <StudioCommandPalette
+        open={paletteOpen && activeView !== "book"}
+        locale={locale}
+        activeView={activeView}
+        onClose={() => setPaletteOpen(false)}
+        onNavigateHub={handleBackToHub}
+        onNavigateSection={handleSelectSection}
+        onOpenProjectCaseStudy={handleOpenProjectCaseStudy}
+        onOpenContact={() => setContactOpen(true)}
+        onOpenQuickResume={handleOpenQuickResume}
+        onToggleLocale={() => handleLocaleChange(locale === "en" ? "vi" : "en")}
+      />
     </>
   );
 }

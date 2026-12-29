@@ -23,11 +23,13 @@ export interface AtelierRoomResult {
   };
   /** Updates subtle pendant bulb glow & ambient brick flash tint during storm lightning */
   updateAtmosphere: (elapsedSec: number, lightningFlash: number) => void;
-  /** Populate built-in walnut bookcases & window sill once real 3D prop GLBs finish loading */
+  /** Populate built-in walnut bookcases, window sill & real lighting fixtures once GLBs finish loading */
   populateEncyclopedias: (sourceModel: THREE.Object3D) => void;
   populateVintageBooks: (sourceModel: THREE.Object3D) => void;
   populateVintageCameras: (sourceModel: THREE.Object3D) => void;
   populatePlants: (sourceModel: THREE.Object3D) => void;
+  attachCeilingPendant: (sourceModel: THREE.Object3D) => void;
+  attachWallSconce: (sourceModel: THREE.Object3D) => void;
 }
 
 /**
@@ -67,12 +69,35 @@ function createPendantHaloTexture(): THREE.CanvasTexture {
   canvas.width = 128;
   canvas.height = 128;
   const ctx = canvas.getContext("2d")!;
-  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
-  g.addColorStop(0, "rgba(255, 240, 198, 0.95)");
-  g.addColorStop(0.32, "rgba(255, 178, 82, 0.45)");
-  g.addColorStop(1, "rgba(255, 130, 30, 0)");
+  const g = ctx.createRadialGradient(64, 64, 3, 64, 64, 62);
+  g.addColorStop(0, "rgba(255, 232, 184, 0.92)");
+  g.addColorStop(0.28, "rgba(255, 166, 68, 0.40)");
+  g.addColorStop(0.65, "rgba(210, 108, 28, 0.10)");
+  g.addColorStop(1, "rgba(255, 120, 20, 0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Pure smooth radial glow texture for wall sconces (fades cleanly to 0 well inside
+ * the quad bounds so there is NEVER a rectangular cut edge on the brick wall).
+ */
+function createRadialWallGlowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d")!;
+  const g = ctx.createRadialGradient(128, 128, 4, 128, 128, 124);
+  g.addColorStop(0, "rgba(255, 186, 94, 0.62)");
+  g.addColorStop(0.26, "rgba(232, 132, 42, 0.30)");
+  g.addColorStop(0.58, "rgba(150, 68, 18, 0.08)");
+  g.addColorStop(0.85, "rgba(80, 32, 8, 0.015)");
+  g.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -204,6 +229,62 @@ function makeBrickBoxGeo(w: number, h: number, d: number, repeatsPerMeter = 0.58
   return geo;
 }
 
+/**
+ * Scales BoxGeometry UVs proportionally to real-world dimensions AND aligns wood grain
+ * accurately along the requested timber axis ("x" horizontal plank, "y" vertical column/beadboard,
+ * "z" depth-aligned beam/sill) with deterministic per-piece UV offsets so no two shelves repeat identically.
+ * (Assumes source weathered wood plank texture has grain running horizontally along U.)
+ */
+function makeWoodBoxGeo(
+  w: number,
+  h: number,
+  d: number,
+  grainAxis: "x" | "y" | "z" = "x",
+  repeatsPerMeter = 0.44,
+  offsetU = 0,
+  offsetV = 0
+): THREE.BoxGeometry {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const uv = geo.attributes.uv;
+  // BoxGeometry face order: 0:+X (d x h), 1:-X (d x h), 2:+Y (w x d), 3:-Y (w x d), 4:+Z (w x h), 5:-Z (w x h)
+  const dims: Array<[number, number]> = [
+    [d, h],
+    [d, h],
+    [w, d],
+    [w, d],
+    [w, h],
+    [w, h],
+  ];
+  for (let f = 0; f < 6; f++) {
+    const [fw, fh] = dims[f];
+    // Rotate UVs 90 degrees when timber grain must run along the face's local vertical axis (fh)
+    const rotate90 =
+      (grainAxis === "y" && (f === 0 || f === 1 || f === 4 || f === 5)) ||
+      (grainAxis === "z" && (f === 2 || f === 3));
+    for (let v = 0; v < 4; v++) {
+      const idx = f * 4 + v;
+      const u0 = uv.getX(idx);
+      const v0 = uv.getY(idx);
+      if (rotate90) {
+        uv.setXY(
+          idx,
+          v0 * fh * repeatsPerMeter + offsetU,
+          u0 * fw * repeatsPerMeter + offsetV
+        );
+      } else {
+        uv.setXY(
+          idx,
+          u0 * fw * repeatsPerMeter + offsetU,
+          v0 * fh * repeatsPerMeter + offsetV
+        );
+      }
+    }
+  }
+  uv.needsUpdate = true;
+  geo.setAttribute("uv2", uv);
+  return geo;
+}
+
 export function createAtelierRoom(params: {
   texLoader: THREE.TextureLoader;
   maxAnisotropy: number;
@@ -245,41 +326,262 @@ export function createAtelierRoom(params: {
   const brickMat = new THREE.MeshStandardMaterial({
     map: brickDiff,
     normalMap: brickNor,
-    normalScale: new THREE.Vector2(1.52, 1.52),
+    normalScale: new THREE.Vector2(2.35, 2.35),
     roughnessMap: brickArm,
     aoMap: brickArm,
-    aoMapIntensity: 0.90,
-    color: 0x3b2a22, // Deep velvety midnight-atelier weathered dark crimson-brown brick
-    roughness: 0.94,
+    aoMapIntensity: 0.96,
+    color: 0x6b5244, // Aged antique umber-terracotta base; modulated by world-space vintage patina shader below
+    roughness: 0.92,
     metalness: 0.02,
-    envMapIntensity: 0.20,
+    envMapIntensity: 0.22,
   });
 
-  // 2. Dark Walnut Veneer PBR (built-in bookcases, center floating shelves, window sills, beams)
-  const walnutDiff = loadTiledTex("/assets/walnut_veneer_diff.webp", true);
-  const walnutArm = loadTiledTex("/assets/walnut_veneer_arm.webp", false);
-  walnutDiff.repeat.set(1.4, 1.4);
-  walnutArm.repeat.set(1.4, 1.4);
+  // World-space Aged Vintage Brick & Worn Limewash Patina Shader:
+  // - Softly tames harsh digital photo crispness on the brick diffuse map ONLY while preserving
+  //   razor-sharp 3D normal-map relief so raking warm lights sculpt physical mortar & brick depth.
+  // - Breaks 100% of texture tile repetition via lightweight world-space weathering, faded limewash
+  //   plaster patches, soot/age gradients near ceiling beams & baseboards, and true 3D architectural AO
+  //   along the bookcase recesses, floating walnut shelves, and 90-degree room corners!
+  brickMat.customProgramCacheKey = () =>
+    lowPolyMode ? "midnight-atelier-vintage-brick-lite-v2" : "midnight-atelier-vintage-brick-v2";
+  brickMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vAtelierWorldPos;`
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vAtelierWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vAtelierWorldPos;
+
+        // Ultra-fast trigonometric world-space patina field (zero expensive 3D lattice loops on mobile/CPU!)
+        float atelierPatinaWave(vec3 p) {
+          float w1 = sin(p.x * 1.15 + p.z * 0.85) * cos(p.y * 0.92 - p.x * 0.48);
+          float w2 = sin(p.x * 2.65 - p.y * 1.75 + p.z * 1.95) * cos(p.y * 2.35 + p.z * 1.35);
+          float w3 = sin(p.x * 5.40 + p.y * 4.10 - p.z * 4.65);
+          return clamp(0.5 + w1 * 0.28 + w2 * 0.16 + w3 * 0.08, 0.0, 1.0);
+        }`
+      )
+      .replace(
+        "#include <map_fragment>",
+        `float atelierMacroAge = atelierPatinaWave(vAtelierWorldPos * 0.55);
+        #ifdef USE_MAP
+          // Subtle micro-softening on brick COLOR only (removes flat pasted-JPG pixel harshness
+          // while brick normalMap stays crisp for physical 3D lighting & mortar grooves!)
+          vec2 bTap = vec2(0.0064, 0.0064);
+          vec4 cCenter = texture2D( map, vMapUv );
+          vec4 cSoft = ${
+            lowPolyMode
+              ? `(texture2D( map, vMapUv + bTap ) + texture2D( map, vMapUv - bTap )) * 0.5`
+              : `(
+                  texture2D( map, vMapUv + vec2( bTap.x,  bTap.y) ) +
+                  texture2D( map, vMapUv + vec2(-bTap.x,  bTap.y) ) +
+                  texture2D( map, vMapUv + vec2( bTap.x, -bTap.y) ) +
+                  texture2D( map, vMapUv + vec2(-bTap.x, -bTap.y) )
+                ) * 0.25`
+          };
+          vec4 sampledDiffuseColor = mix( cCenter, cSoft, 0.68 );
+          #ifdef DECODE_VIDEO_TEXTURE
+            sampledDiffuseColor = sRGBTransferEOTF( sampledDiffuseColor );
+          #endif
+
+          // World-space antique weathering (eliminates tiled wallpaper look completely)
+          float mediumWear = atelierPatinaWave(vAtelierWorldPos * 1.35 + vec3(2.4, 1.1, 3.7));
+          float verticalStreak = atelierPatinaWave(vec3(vAtelierWorldPos.x * 2.2, vAtelierWorldPos.y * 0.36, vAtelierWorldPos.z * 2.2));
+
+          // Desaturate raw digital brick red into warm, faded sepia-clay vintage tones
+          float brickLum = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          vec3 vintageClay = mix(sampledDiffuseColor.rgb, vec3(brickLum * 1.07, brickLum * 0.91, brickLum * 0.77), 0.58);
+
+          // Course-to-course aged tint variation + vertical rain/smoke age patina
+          vec3 patinaTint = mix(vec3(0.72, 0.64, 0.57), vec3(1.14, 0.98, 0.84), atelierMacroAge);
+          patinaTint *= mix(0.84, 1.06, verticalStreak);
+          vintageClay *= patinaTint;
+
+          // Patchy worn antique limewash / distressed loft plaster clinging across aged masonry & mortar
+          float limeField = atelierMacroAge * 0.60 + mediumWear * 0.42 + verticalStreak * 0.16;
+          float limePatch = smoothstep(0.54, 0.79, limeField);
+          float mortarCatch = smoothstep(0.45, 0.14, brickLum);
+          float limeMask = clamp(limePatch * (0.36 + mortarCatch * 0.44) + mortarCatch * 0.22 * mediumWear, 0.0, 0.62);
+          vec3 agedLimewash = vec3(0.50, 0.43, 0.35) * (0.86 + 0.22 * mediumWear);
+          vintageClay = mix(vintageClay, agedLimewash, limeMask);
+
+          // Subtle time-worn soot & age darkening near ceiling cornice & lower wainscot
+          float ceilingSoot = smoothstep(3.15, 5.10, vAtelierWorldPos.y);
+          float lowerAge = 1.0 - smoothstep(-0.2, 1.05, vAtelierWorldPos.y);
+          vintageClay *= mix(1.0, 0.60, ceilingSoot * 0.80);
+          vintageClay *= mix(1.0, 0.74, lowerAge * 0.68);
+
+          // True 3D Architectural Contact Ambient Occlusion (grounds shelves, bookcases & 90-deg corners!)
+          float wallAO = 1.0;
+          float cornerX = smoothstep(5.25, 6.02, abs(vAtelierWorldPos.x));
+          float cornerBack = smoothstep(-3.70, -4.35, vAtelierWorldPos.z);
+          wallAO *= mix(1.0, 0.52, cornerX * cornerBack);
+
+          float onBackWall = smoothstep(-3.95, -4.25, vAtelierWorldPos.z);
+          if (onBackWall > 0.01) {
+            float nearBookcaseEdge = 1.0 - smoothstep(0.0, 0.46, abs(abs(vAtelierWorldPos.x) - 2.29));
+            wallAO *= mix(1.0, 0.44, nearBookcaseEdge * onBackWall);
+            float inAlcove = 1.0 - smoothstep(1.52, 1.72, abs(vAtelierWorldPos.x));
+            float underUpper = exp(-pow(max(0.0, 2.00 - vAtelierWorldPos.y) * 5.2, 2.0)) * step(vAtelierWorldPos.y, 2.04);
+            float underLower = exp(-pow(max(0.0, 1.04 - vAtelierWorldPos.y) * 5.2, 2.0)) * step(vAtelierWorldPos.y, 1.08);
+            wallAO *= mix(1.0, 0.58, clamp(underUpper + underLower, 0.0, 1.0) * inAlcove * onBackWall);
+            float behindFrameX = 1.0 - smoothstep(0.62, 0.80, abs(vAtelierWorldPos.x));
+            float behindFrameY = smoothstep(2.00, 2.15, vAtelierWorldPos.y) * (1.0 - smoothstep(2.85, 3.04, vAtelierWorldPos.y));
+            wallAO *= mix(1.0, 0.62, behindFrameX * behindFrameY * onBackWall);
+          }
+
+          sampledDiffuseColor.rgb = vintageClay * wallAO;
+          diffuseColor *= sampledDiffuseColor;
+        #endif`
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `float roughnessFactor = roughness;
+        #ifdef USE_ROUGHNESSMAP
+          vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );
+          roughnessFactor *= texelRoughness.g;
+        #endif
+        // Matte worn limewash patches vs subtly burnished aged clay brick edges for tactile 3D sheen
+        roughnessFactor = clamp(mix(roughnessFactor * 0.86, 0.98, smoothstep(0.46, 0.78, atelierMacroAge)), 0.72, 0.99);`
+      );
+  };
+
+  // 2. Real Poly Haven Weathered Brown Planks PBR (aged knots, cracks, nail holes & real normal map!)
+  //    Enhanced with a lightweight world-space Vintage Wood Patina & Cabinet Cavity AO shader
+  //    so both floor-to-ceiling bookcases & shelves look like authentic 100-year-old distressed timber!
+  const woodDiff = loadTiledTex("/assets/weathered_wood_diff.webp", true);
+  const woodNor = loadTiledTex("/assets/weathered_wood_nor.webp", false);
+  const woodRough = loadTiledTex("/assets/weathered_wood_rough.webp", false);
+
+  const applyVintageWoodPatinaShader = (
+    mat: THREE.MeshStandardMaterial,
+    cacheKey: string,
+    darkenFactor: number
+  ) => {
+    mat.customProgramCacheKey = () => cacheKey;
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+          varying vec3 vWoodWorldPos;
+          varying vec3 vWoodWorldNormal;`
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+          vWoodWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vWoodWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+          varying vec3 vWoodWorldPos;
+          varying vec3 vWoodWorldNormal;
+
+          float woodAgeWave(vec3 p) {
+            float w1 = sin(p.x * 1.45 + p.z * 1.15) * cos(p.y * 1.10 - p.x * 0.65);
+            float w2 = sin(p.x * 3.80 - p.y * 2.40 + p.z * 2.60) * cos(p.y * 3.10 + p.z * 1.90);
+            return clamp(0.5 + w1 * 0.30 + w2 * 0.16, 0.0, 1.0);
+          }`
+        )
+        .replace(
+          "#include <map_fragment>",
+          `float woodAge = woodAgeWave(vWoodWorldPos * 0.85);
+          #ifdef USE_MAP
+            vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+            #ifdef DECODE_VIDEO_TEXTURE
+              sampledDiffuseColor = sRGBTransferEOTF( sampledDiffuseColor );
+            #endif
+
+            // Preserve crisp real wood grain, cracks & knots while adding aged antique patina variation
+            vec3 wCol = sampledDiffuseColor.rgb;
+            float wLum = dot(wCol, vec3(0.299, 0.587, 0.114));
+
+            // Boost natural wood grain contrast slightly so weathered fibers & plank seams pop under 2400K LEDs
+            wCol = clamp(mix(vec3(wLum), wCol, 1.12) * mix(0.84, 1.16, smoothstep(0.14, 0.62, wLum)), 0.0, 1.0);
+
+            // Organic weathered rot/stain darkening & dry silvery-taupe antique dust on aged ridges
+            vec3 stainTint = mix(vec3(0.76, 0.66, 0.56), vec3(1.12, 1.01, 0.90), woodAge);
+            wCol *= stainTint;
+            float drySilverWear = smoothstep(0.62, 0.92, woodAge) * smoothstep(0.32, 0.68, wLum) * 0.20;
+            wCol = mix(wCol, vec3(0.46, 0.41, 0.35), drySilverWear);
+
+            // Subtle moisture/age darkening near floor & ceiling
+            float dampFloor = 1.0 - smoothstep(-0.3, 0.65, vWoodWorldPos.y);
+            float ceilingAge = smoothstep(3.85, 5.15, vWoodWorldPos.y);
+            wCol *= mix(1.0, 0.72, dampFloor * 0.65);
+            wCol *= mix(1.0, 0.74, ceilingAge * 0.60);
+
+            // True 3D Bookcase Cavity Ambient Occlusion (deepens shadows inside recessed shelf bays & corners!)
+            float woodAO = 1.0;
+            if (vWoodWorldPos.z < -3.72 && abs(vWoodWorldPos.x) > 2.25 && abs(vWoodWorldPos.x) < 5.20) {
+              float localX = abs(vWoodWorldPos.x) - 3.72; // centered inside left (-3.72) or right (+3.72) bookcase
+              float nearSideCheek = smoothstep(0.85, 1.32, abs(localX));
+              float deepInBack = smoothstep(-3.82, -4.32, vWoodWorldPos.z);
+              woodAO *= mix(1.0, 0.56, nearSideCheek * deepInBack);
+
+              // Subtle shadow tuck right underneath each horizontal shelf plank on the vertical back planks
+              float shelfDist = min(
+                min(abs(vWoodWorldPos.y - 1.02), abs(vWoodWorldPos.y - 1.98)),
+                min(abs(vWoodWorldPos.y - 2.94), abs(vWoodWorldPos.y - 3.90))
+              );
+              float underShelf = (1.0 - smoothstep(0.0, 0.16, shelfDist)) * deepInBack;
+              woodAO *= mix(1.0, 0.66, underShelf * 0.75);
+            }
+
+            sampledDiffuseColor.rgb = wCol * woodAO * ${darkenFactor.toFixed(2)};
+            diffuseColor *= sampledDiffuseColor;
+          #endif`
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `float roughnessFactor = roughness;
+          #ifdef USE_ROUGHNESSMAP
+            vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );
+            roughnessFactor *= texelRoughness.g;
+          #endif
+          // Weathered dry wood cracks stay dead-matte while worn timber ridges catch subtle oiled satin sheen
+          roughnessFactor = clamp(mix(roughnessFactor * 0.88, 0.98, smoothstep(0.42, 0.82, woodAge)), 0.58, 0.99);`
+        );
+    };
+  };
 
   const walnutMat = new THREE.MeshStandardMaterial({
-    map: walnutDiff,
-    roughnessMap: walnutArm,
-    aoMap: walnutArm,
-    aoMapIntensity: 0.80,
-    color: 0x3a2519, // Deep luxury espresso-walnut cabinetry
-    roughness: 0.72,
-    metalness: 0.04,
-    envMapIntensity: 0.24,
+    map: woodDiff,
+    normalMap: woodNor,
+    normalScale: new THREE.Vector2(2.05, 2.05),
+    roughnessMap: woodRough,
+    color: 0xa8866b, // Warm antique weathered chestnut-walnut (reveals real grain, knots & cracks clearly!)
+    roughness: 0.90,
+    metalness: 0.02,
+    envMapIntensity: 0.28,
   });
+  applyVintageWoodPatinaShader(walnutMat, "midnight-atelier-aged-wood-main-v1", 0.96);
 
   const darkWalnutMat = new THREE.MeshStandardMaterial({
-    map: walnutDiff,
-    roughnessMap: walnutArm,
-    color: 0x1d120c, // Deep shadowed recessed walnut back panels & moldings
-    roughness: 0.84,
-    metalness: 0.04,
-    envMapIntensity: 0.16,
+    map: woodDiff,
+    normalMap: woodNor,
+    normalScale: new THREE.Vector2(2.25, 2.25),
+    roughnessMap: woodRough,
+    color: 0x7a5c47, // Deep smoked reclaimed timber for recessed beadboard backs, beams & shadowed moldings
+    roughness: 0.93,
+    metalness: 0.02,
+    envMapIntensity: 0.22,
   });
+  applyVintageWoodPatinaShader(darkWalnutMat, "midnight-atelier-aged-wood-dark-v1", 0.84);
 
   const steelMat = new THREE.MeshStandardMaterial({
     color: 0x101318,
@@ -303,17 +605,21 @@ export function createAtelierRoom(params: {
   });
 
   const floorMat = new THREE.MeshStandardMaterial({
-    map: walnutDiff,
-    color: 0x261a12,
-    roughness: 0.78,
-    metalness: 0.05,
+    map: woodDiff,
+    normalMap: woodNor,
+    normalScale: new THREE.Vector2(1.4, 1.4),
+    roughnessMap: woodRough,
+    color: 0x5c4333,
+    roughness: 0.85,
+    metalness: 0.03,
     envMapIntensity: 0.20,
   });
 
   const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xe69842 });
   const shelfWashTex = createBookcaseWashTexture();
   const pendantHaloTex = createPendantHaloTexture();
-  textures.push(shelfWashTex, pendantHaloTex);
+  const radialWallGlowTex = createRadialWallGlowTexture();
+  textures.push(shelfWashTex, pendantHaloTex, radialWallGlowTex);
 
   // =========================================================================
   // 1. ORTHOGONAL 90-DEGREE ROOM SHELL (Back Wall, Right Wall, Floor, Ceiling)
@@ -342,7 +648,7 @@ export function createAtelierRoom(params: {
     return mesh;
   };
 
-  const BRICK_DENSITY = 0.58;
+  const BRICK_DENSITY = 0.48;
   // Back brick wall (exact Z = BACK_Z, facing +Z)
   addQuad(ROOM_W, ROOM_H, brickMat, [0, FLOOR_Y + ROOM_H * 0.5, BACK_Z], 0, 0, [
     ROOM_W * BRICK_DENSITY,
@@ -361,24 +667,39 @@ export function createAtelierRoom(params: {
   );
 
   // Floor & Ceiling
-  addQuad(ROOM_W, ROOM_D, floorMat, [0, FLOOR_Y, BACK_Z + ROOM_D * 0.5], 0, -Math.PI / 2);
+  addQuad(ROOM_W, ROOM_D, floorMat, [0, FLOOR_Y, BACK_Z + ROOM_D * 0.5], 0, -Math.PI / 2, [
+    ROOM_W * 0.42,
+    ROOM_D * 0.42,
+  ]);
   addQuad(ROOM_W, ROOM_D, ceilingMat, [0, CEIL_Y, BACK_Z + ROOM_D * 0.5], 0, Math.PI / 2);
 
-  // Architectural Exposed Dark-Walnut Ceiling Beams & Perimeter Cornice
-  [-4.4, 0, 4.4].forEach((bx) => {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, ROOM_D), darkWalnutMat);
+  // Architectural Exposed Reclaimed-Timber Ceiling Beams & Perimeter Cornice (grain aligned along beam length!)
+  [-4.4, 0, 4.4].forEach((bx, idx) => {
+    const beam = new THREE.Mesh(
+      makeWoodBoxGeo(0.32, 0.34, ROOM_D, "z", 0.42, idx * 0.27, idx * 0.19),
+      darkWalnutMat
+    );
     beam.position.set(bx, CEIL_Y - 0.17, BACK_Z + ROOM_D * 0.5);
     group.add(beam);
   });
-  const backCornice = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.24, 0.22), darkWalnutMat);
+  const backCornice = new THREE.Mesh(
+    makeWoodBoxGeo(ROOM_W, 0.24, 0.22, "x", 0.42, 0.1, 0.2),
+    darkWalnutMat
+  );
   backCornice.position.set(0, CEIL_Y - 0.12, BACK_Z + 0.11);
   group.add(backCornice);
 
-  // Dark walnut baseboards along back & right walls
-  const backBaseboard = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.30, 0.08), darkWalnutMat);
+  // Aged timber baseboards along back & right walls
+  const backBaseboard = new THREE.Mesh(
+    makeWoodBoxGeo(ROOM_W, 0.30, 0.08, "x", 0.44, 0.3, 0.1),
+    darkWalnutMat
+  );
   backBaseboard.position.set(0, FLOOR_Y + 0.15, BACK_Z + 0.04);
   group.add(backBaseboard);
-  const rightBaseboard = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.30, ROOM_D), darkWalnutMat);
+  const rightBaseboard = new THREE.Mesh(
+    makeWoodBoxGeo(0.08, 0.30, ROOM_D, "z", 0.44, 0.2, 0.4),
+    darkWalnutMat
+  );
   rightBaseboard.position.set(RIGHT_X - 0.04, FLOOR_Y + 0.15, BACK_Z + ROOM_D * 0.5);
   group.add(rightBaseboard);
 
@@ -432,8 +753,11 @@ export function createAtelierRoom(params: {
     const zMid = (zMin + zMax) * 0.5;
     const frameX = LEFT_X - WALL_THICK * 0.55;
 
-    // Deep dark-walnut window sill protruding slightly into the room for potted plant & books
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK + 0.24, 0.085, winW + 0.16), walnutMat);
+    // Deep weathered-timber window sill protruding slightly into the room (grain aligned along Z!)
+    const sill = new THREE.Mesh(
+      makeWoodBoxGeo(WALL_THICK + 0.24, 0.085, winW + 0.16, "z", 0.45, zMin * 0.2, 0.15),
+      walnutMat
+    );
     sill.position.set(LEFT_X - WALL_THICK * 0.5 + 0.10, WIN_Y_BOT + 0.04, zMid);
     sill.receiveShadow = false;
     group.add(sill);
@@ -482,72 +806,182 @@ export function createAtelierRoom(params: {
   const CASE_Z_CENTER = CASE_Z_BACK + CASE_D * 0.5;
   const SHELF_YS = [0.12, 1.06, 2.02, 2.98, 3.94]; // 5 crisp horizontal shelf tiers
 
-  const buildBuiltInBookcase = (centerX: number) => {
+  const buildBuiltInBookcase = (centerX: number, sideSeed: number) => {
     const bc = new THREE.Group();
     bc.position.set(centerX, 0, 0);
 
-    // Solid recessed dark walnut back panel
+    // 1. Recessed Vertical Tongue-and-Groove Weathered Plank Back Panel (vertical wood grain + physical battens!)
     const backPanel = new THREE.Mesh(
-      new THREE.BoxGeometry(CASE_W - 0.08, ROOM_H - 0.1, 0.04),
+      makeWoodBoxGeo(CASE_W - 0.08, ROOM_H - 0.1, 0.04, "y", 0.46, sideSeed * 0.37, sideSeed * 0.21),
       darkWalnutMat
     );
     backPanel.position.set(0, FLOOR_Y + ROOM_H * 0.5, CASE_Z_BACK + 0.02);
     backPanel.receiveShadow = false;
     bc.add(backPanel);
 
-    // Left & right full-height solid walnut side walls + front architectural pilasters
-    [-CASE_W * 0.5 + 0.06, CASE_W * 0.5 - 0.06].forEach((sx) => {
-      const side = new THREE.Mesh(new THREE.BoxGeometry(0.12, ROOM_H, CASE_D), walnutMat);
+    // Real 3D vertical beadboard plank-joint shadow strips on the recessed back panel
+    const plankGrooveMat = new THREE.MeshStandardMaterial({
+      color: 0x160f0b,
+      roughness: 0.96,
+      metalness: 0.02,
+    });
+    const grooveCount = 7;
+    for (let g = 1; g < grooveCount; g++) {
+      const gx = -CASE_INNER_W * 0.5 + (CASE_INNER_W * g) / grooveCount;
+      const groove = new THREE.Mesh(
+        new THREE.BoxGeometry(0.012, ROOM_H - 0.5, 0.014),
+        plankGrooveMat
+      );
+      groove.position.set(gx, FLOOR_Y + ROOM_H * 0.5, CASE_Z_BACK + 0.042);
+      bc.add(groove);
+    }
+
+    // 2. Full-height solid weathered-timber side cheeks + Fluted Antique Front Pilasters (vertical grain!)
+    [-CASE_W * 0.5 + 0.06, CASE_W * 0.5 - 0.06].forEach((sx, colIdx) => {
+      const seed = sideSeed * 0.41 + colIdx * 0.29;
+      const side = new THREE.Mesh(
+        makeWoodBoxGeo(0.12, ROOM_H, CASE_D, "y", 0.44, seed, seed * 0.6),
+        walnutMat
+      );
       side.position.set(sx, FLOOR_Y + ROOM_H * 0.5, CASE_Z_CENTER);
       side.receiveShadow = false;
       bc.add(side);
 
-      // Front chamfered pilaster face-frame
-      const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.15, ROOM_H, 0.045), walnutMat);
-      pilaster.position.set(sx, FLOOR_Y + ROOM_H * 0.5, CASE_Z_BACK + CASE_D + 0.015);
+      // Front solid antique pilaster face-frame
+      const pilasterZ = CASE_Z_BACK + CASE_D + 0.018;
+      const pilaster = new THREE.Mesh(
+        makeWoodBoxGeo(0.17, ROOM_H, 0.052, "y", 0.44, seed + 0.18, seed + 0.35),
+        walnutMat
+      );
+      pilaster.position.set(sx, FLOOR_Y + ROOM_H * 0.5, pilasterZ);
       bc.add(pilaster);
+
+      // Dual recessed vertical architectural flutes (classical library column trim!)
+      [-0.036, 0.036].forEach((fx) => {
+        const flute = new THREE.Mesh(
+          new THREE.BoxGeometry(0.016, 4.35, 0.010),
+          plankGrooveMat
+        );
+        flute.position.set(sx + fx, 2.38, pilasterZ + 0.025);
+        bc.add(flute);
+      });
+
+      // Carved capital block under crown & plinth block at desk/credenza transition
+      const capital = new THREE.Mesh(
+        makeWoodBoxGeo(0.21, 0.14, 0.085, "x", 0.45, seed, 0.1),
+        darkWalnutMat
+      );
+      capital.position.set(sx, 4.56, pilasterZ + 0.012);
+      bc.add(capital);
+
+      const plinth = new THREE.Mesh(
+        makeWoodBoxGeo(0.20, 0.11, 0.080, "x", 0.45, seed + 0.2, 0.25),
+        darkWalnutMat
+      );
+      plinth.position.set(sx, 0.16, pilasterZ + 0.01);
+      bc.add(plinth);
     });
 
-    // Lower cabinet credenza base below desk level (y: FLOOR_Y -> 0.12)
+    // 3. Lower Credenza Cabinet Base with Recessed Vintage Doors & Antique Brass Knobs
     const lowerH = SHELF_YS[0] - FLOOR_Y;
     const lowerCabinet = new THREE.Mesh(
-      new THREE.BoxGeometry(CASE_W - 0.04, lowerH, CASE_D + 0.04),
+      makeWoodBoxGeo(CASE_W - 0.04, lowerH, CASE_D + 0.04, "y", 0.44, sideSeed * 0.3, 0.12),
       darkWalnutMat
     );
     lowerCabinet.position.set(0, FLOOR_Y + lowerH * 0.5, CASE_Z_CENTER + 0.02);
     bc.add(lowerCabinet);
 
-    // Top crown header fascia meeting the ceiling cornice
+    // Credenza projecting ledge molding at y = 0.12
+    const credenzaLedge = new THREE.Mesh(
+      makeWoodBoxGeo(CASE_W + 0.08, 0.075, CASE_D + 0.12, "x", 0.44, sideSeed * 0.2, 0.4),
+      walnutMat
+    );
+    credenzaLedge.position.set(0, SHELF_YS[0] - 0.035, CASE_Z_CENTER + 0.05);
+    bc.add(credenzaLedge);
+
+    // Twin recessed cabinet door frames & antique brass knobs on lower credenza
+    [-0.64, 0.64].forEach((dx, dIdx) => {
+      const doorFrame = new THREE.Mesh(
+        makeWoodBoxGeo(1.16, 1.4, 0.032, "y", 0.45, dIdx * 0.3, 0.2),
+        walnutMat
+      );
+      doorFrame.position.set(dx, SHELF_YS[0] - 0.82, CASE_Z_BACK + CASE_D + 0.045);
+      bc.add(doorFrame);
+
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), brassMat);
+      knob.position.set(dx + (dx < 0 ? 0.46 : -0.46), SHELF_YS[0] - 0.34, CASE_Z_BACK + CASE_D + 0.075);
+      bc.add(knob);
+    });
+
+    // 4. Stepped 3-Tier Antique Crown Molding Header meeting the ceiling cornice
     const crownTop = CEIL_Y;
     const crownBot = 4.64;
     const crownH = crownTop - crownBot;
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(CASE_W + 0.14, crownH, CASE_D + 0.10), walnutMat);
+    const crown = new THREE.Mesh(
+      makeWoodBoxGeo(CASE_W + 0.14, crownH, CASE_D + 0.10, "x", 0.44, sideSeed * 0.15, 0.08),
+      walnutMat
+    );
     crown.position.set(0, crownBot + crownH * 0.5, CASE_Z_CENTER + 0.04);
     bc.add(crown);
 
-    const crownTrim = new THREE.Mesh(new THREE.BoxGeometry(CASE_W + 0.22, 0.09, CASE_D + 0.16), darkWalnutMat);
-    crownTrim.position.set(0, crownBot + 0.045, CASE_Z_CENTER + 0.06);
+    const crownStepUpper = new THREE.Mesh(
+      makeWoodBoxGeo(CASE_W + 0.26, 0.11, CASE_D + 0.20, "x", 0.44, sideSeed * 0.25, 0.52),
+      darkWalnutMat
+    );
+    crownStepUpper.position.set(0, crownTop - 0.08, CASE_Z_CENTER + 0.08);
+    bc.add(crownStepUpper);
+
+    const crownTrim = new THREE.Mesh(
+      makeWoodBoxGeo(CASE_W + 0.20, 0.075, CASE_D + 0.15, "x", 0.44, sideSeed * 0.35, 0.78),
+      darkWalnutMat
+    );
+    crownTrim.position.set(0, crownBot + 0.038, CASE_Z_CENTER + 0.06);
     bc.add(crownTrim);
 
-    // Horizontal walnut shelves + recessed 2700K under-shelf LED strip + warm golden back-panel wash
+    // 5. Horizontal Weathered Timber Shelf Planks (unique grain per shelf!) + Antique Iron Corner Brackets
     SHELF_YS.forEach((sy, idx) => {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(CASE_INNER_W + 0.04, 0.072, CASE_D - 0.04), walnutMat);
-      plank.position.set(0, sy - 0.036, CASE_Z_CENTER);
+      const plank = new THREE.Mesh(
+        makeWoodBoxGeo(
+          CASE_INNER_W + 0.04,
+          0.082,
+          CASE_D - 0.03,
+          "x",
+          0.46,
+          sideSeed * 0.31 + idx * 0.23,
+          idx * 0.19
+        ),
+        walnutMat
+      );
+      plank.position.set(0, sy - 0.041, CASE_Z_CENTER);
       plank.receiveShadow = false;
       bc.add(plank);
 
-      // Front shadow lip
-      const lip = new THREE.Mesh(new THREE.BoxGeometry(CASE_INNER_W + 0.04, 0.024, 0.035), darkWalnutMat);
-      lip.position.set(0, sy - 0.072, CASE_Z_BACK + CASE_D - 0.02);
+      // Stepped underside shadow bullnose lip
+      const lip = new THREE.Mesh(
+        makeWoodBoxGeo(CASE_INNER_W + 0.04, 0.026, 0.042, "x", 0.46, idx * 0.37, 0.62),
+        darkWalnutMat
+      );
+      lip.position.set(0, sy - 0.082, CASE_Z_BACK + CASE_D - 0.016);
       bc.add(lip);
 
-      // Warm 2400K LED strip tucked deeply behind the front shadow lip (soft amber glow, no harsh white stripe)
+      // Warm 2400K LED strip + Antique Cast-Iron Underside Corner Brackets
       if (idx >= 1) {
         const led = new THREE.Mesh(new THREE.BoxGeometry(CASE_INNER_W - 0.22, 0.010, 0.020), ledStripMat);
-        led.position.set(0, sy - 0.068, CASE_Z_BACK + CASE_D * 0.45);
+        led.position.set(0, sy - 0.076, CASE_Z_BACK + CASE_D * 0.45);
         bc.add(led);
 
-        const bayH = sy - SHELF_YS[idx - 1] - 0.07;
+        // Authentic vintage iron corner support brackets tucked against the left & right side walls
+        [-CASE_INNER_W * 0.5 + 0.025, CASE_INNER_W * 0.5 - 0.025].forEach((bx) => {
+          const bVert = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.13, 0.032), steelMat);
+          bVert.position.set(bx, sy - 0.14, CASE_Z_BACK + CASE_D * 0.72);
+          bc.add(bVert);
+          const bDiag = new THREE.Mesh(new THREE.BoxGeometry(0.020, 0.14, 0.018), steelMat);
+          bDiag.position.set(bx + (bx < 0 ? 0.038 : -0.038), sy - 0.125, CASE_Z_BACK + CASE_D * 0.72);
+          bDiag.rotation.z = bx < 0 ? -0.68 : 0.68;
+          bc.add(bDiag);
+        });
+
+        const bayH = sy - SHELF_YS[idx - 1] - 0.08;
         const wash = new THREE.Mesh(
           new THREE.PlaneGeometry(CASE_INNER_W - 0.04, bayH),
           new THREE.MeshBasicMaterial({
@@ -555,10 +989,10 @@ export function createAtelierRoom(params: {
             transparent: true,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
-            opacity: 0.34,
+            opacity: 0.24,
           })
         );
-        wash.position.set(0, sy - 0.072 - bayH * 0.5, CASE_Z_BACK + 0.055);
+        wash.position.set(0, sy - 0.082 - bayH * 0.5, CASE_Z_BACK + 0.055);
         bc.add(wash);
       }
     });
@@ -576,7 +1010,7 @@ export function createAtelierRoom(params: {
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        opacity: 0.28,
+        opacity: 0.20,
       })
     );
     topWash.position.set(0, crownBot - topBayH * 0.5, CASE_Z_BACK + 0.055);
@@ -587,8 +1021,8 @@ export function createAtelierRoom(params: {
 
   const LEFT_CASE_X = -3.72;
   const RIGHT_CASE_X = 3.72;
-  buildBuiltInBookcase(LEFT_CASE_X);
-  buildBuiltInBookcase(RIGHT_CASE_X);
+  buildBuiltInBookcase(LEFT_CASE_X, 1);
+  buildBuiltInBookcase(RIGHT_CASE_X, 2);
 
   // =========================================================================
   // 4. CENTER BRICK ALCOVE FLOATING WALNUT SHELVES + ARCHITECTURAL BLUEPRINT
@@ -597,116 +1031,103 @@ export function createAtelierRoom(params: {
     walnutMat,
     darkWalnutMat,
     brassMat,
+    steelMat,
     upperY: 2.02, // Aligns seamlessly with bookcase tier 2!
     lowerY: 1.06, // Aligns seamlessly with bookcase tier 1!
     shelfW: 3.16,
+    ceilY: CEIL_Y,
   });
   textures.push(...centerDecor.textures);
   centerDecor.group.position.set(0, 0, BACK_Z + 0.02);
   group.add(centerDecor.group);
 
+  // Real localized 3D warm PointLight right beneath the center brass picture-light bar
+  // Rakes downward across the aged brick normal map, blueprint frame & leather books for true 3D masonry relief!
+  const centerPictureLight = new THREE.PointLight(0xffa64a, 3.3, 5.2, 1.72);
+  centerPictureLight.position.set(0, 2.94, BACK_Z + 0.44);
+  group.add(centerPictureLight);
+
   // =========================================================================
-  // 5. COZY HANGING EDISON PENDANT LAMP (UPPER-RIGHT) + RIGHT WALL SCONCE
+  // 5. REAL 3D POLY HAVEN CEILING PENDANT & RIGHT WALL SCONCE ANCHORS + LIGHTS
   // =========================================================================
-  const pendantX = 3.12;
-  const pendantY = 3.42;
-  const pendantZ = -3.25;
+  const pendantX = 3.35;
+  const pendantZ = -3.22;
+  const pendantTargetBottomY = 3.46;
 
-  const cordLen = CEIL_Y - pendantY;
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, cordLen, 8), steelMat);
-  cord.position.set(pendantX, pendantY + cordLen * 0.5, pendantZ);
-  group.add(cord);
-
-  const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.14, 14), brassMat);
-  socket.position.set(pendantX, pendantY + 0.06, pendantZ);
-  group.add(socket);
-
-  const bulbGlass = new THREE.Mesh(
-    new THREE.SphereGeometry(0.095, 16, 14),
-    new THREE.MeshStandardMaterial({
-      color: 0xffd28c,
-      emissive: new THREE.Color(0xff9426),
-      emissiveIntensity: 2.6, // HDR glow triggers dreamy cinema bokeh & warm halation bloom!
-      transparent: true,
-      opacity: 0.74,
-      roughness: 0.14,
-    })
-  );
-  bulbGlass.scale.set(0.86, 1.25, 0.86);
-  bulbGlass.position.set(pendantX, pendantY - 0.10, pendantZ);
-  group.add(bulbGlass);
-
-  const bulbCore = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.015, 0.055, 6, 10),
-    new THREE.MeshBasicMaterial({ color: 0xfff5d8 })
-  );
-  bulbCore.position.set(pendantX, pendantY - 0.10, pendantZ);
-  group.add(bulbCore);
+  const pendantAnchor = new THREE.Group();
+  pendantAnchor.position.set(pendantX, CEIL_Y, pendantZ);
+  group.add(pendantAnchor);
 
   const pendantHalo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: pendantHaloTex,
-      color: 0xffad48,
+      color: 0xffaa44,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.46,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   );
-  pendantHalo.position.set(pendantX, pendantY - 0.10, pendantZ);
-  pendantHalo.scale.set(1.25, 1.25, 1);
+  pendantHalo.position.set(pendantX, pendantTargetBottomY + 0.05, pendantZ);
+  pendantHalo.scale.set(0.76, 0.76, 1);
   group.add(pendantHalo);
 
-  // Localized warm incandescent PointLight seated inside the hanging right Edison pendant
-  // (tight falloff creates a cozy golden pocket without flattening the surrounding midnight shadows!)
-  const pendantPointLight = new THREE.PointLight(0xff9c3c, 4.2, 6.2, 1.75);
-  pendantPointLight.position.set(pendantX, pendantY - 0.15, pendantZ + 0.45);
+  // Localized warm incandescent PointLight seated just under the industrial hanging shade
+  const pendantPointLight = new THREE.PointLight(0xff9c3c, 4.8, 7.2, 1.68);
+  pendantPointLight.position.set(pendantX, pendantTargetBottomY - 0.14, pendantZ + 0.35);
   group.add(pendantPointLight);
 
-  // Subtle localized warm pocket grazing the left bookcase & dark brick corner
-  const leftShelfGlowLight = new THREE.PointLight(0xff9838, 2.2, 5.4, 1.85);
-  leftShelfGlowLight.position.set(LEFT_CASE_X + 0.1, 2.35, -3.15);
+  // Localized warm grazing lights inside both bookcases so weathered wood grain, cracks, plank joints & book spines read crisply in 3D
+  const leftShelfGlowLight = new THREE.PointLight(0xffa44a, 3.6, 6.2, 1.65);
+  leftShelfGlowLight.position.set(LEFT_CASE_X + 0.12, 2.38, -3.05);
   group.add(leftShelfGlowLight);
 
-  // Architectural Brass Sconce on Right Brick Wall (visible when dragging right)
-  const sconceZ = -1.2;
-  const sconceY = 2.45;
-  const rSconcePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.035, 16), brassMat);
-  rSconcePlate.rotation.z = Math.PI / 2;
-  rSconcePlate.position.set(RIGHT_X - 0.02, sconceY, sconceZ);
-  group.add(rSconcePlate);
+  const rightShelfLowerLight = new THREE.PointLight(0xffa44a, 3.1, 5.8, 1.68);
+  rightShelfLowerLight.position.set(RIGHT_CASE_X - 0.12, 1.92, -3.05);
+  group.add(rightShelfLowerLight);
 
-  const rSconceArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.03), brassMat);
-  rSconceArm.position.set(RIGHT_X - 0.14, sconceY, sconceZ);
-  group.add(rSconceArm);
+  // Real 3D Industrial Wall Sconce mounted flush on the right brick wall (visible when dragging right)
+  const sconceZ = -1.25;
+  const sconceY = 2.42;
+  const sconceAnchor = new THREE.Group();
+  sconceAnchor.position.set(RIGHT_X - 0.01, sconceY, sconceZ);
+  // Model backplate sits on local Z = 0 and protrudes along +Z -> rotate -PI/2 to protrude inward (-X)
+  sconceAnchor.rotation.y = -Math.PI / 2;
+  group.add(sconceAnchor);
 
-  const rSconceShade = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.075, 0.075, 0.28, 16),
-    new THREE.MeshStandardMaterial({
-      color: 0xffd292,
-      emissive: new THREE.Color(0xff8e26),
-      emissiveIntensity: 1.55,
-      transparent: true,
-      opacity: 0.72,
-      roughness: 0.25,
-    })
-  );
-  rSconceShade.position.set(RIGHT_X - 0.24, sconceY + 0.08, sconceZ);
-  group.add(rSconceShade);
+  // Real localized warm PointLight seated cleanly beneath the open black bell shade illuminating real 3D brick relief
+  const sconcePointLight = new THREE.PointLight(0xff9a38, 3.4, 5.6, 1.80);
+  sconcePointLight.position.set(RIGHT_X - 0.50, sconceY - 0.14, sconceZ);
+  group.add(sconcePointLight);
 
-  const rSconceWash = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.4, 2.6),
+  // Pure smooth circular radial wall glow (fades smoothly to 0 well before quad edges — zero square cut!)
+  const rSconceRadialGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 3.2),
     new THREE.MeshBasicMaterial({
-      map: shelfWashTex,
+      map: radialWallGlowTex,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      opacity: 0.30,
+      opacity: 0.40,
     })
   );
-  rSconceWash.rotation.y = -Math.PI / 2;
-  rSconceWash.position.set(RIGHT_X - 0.025, sconceY - 0.55, sconceZ);
-  group.add(rSconceWash);
+  rSconceRadialGlow.rotation.y = -Math.PI / 2;
+  rSconceRadialGlow.position.set(RIGHT_X - 0.02, sconceY - 0.22, sconceZ);
+  group.add(rSconceRadialGlow);
+
+  const sconceHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: pendantHaloTex,
+      color: 0xffaa44,
+      transparent: true,
+      opacity: 0.44,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  sconceHalo.position.set(RIGHT_X - 0.48, sconceY - 0.14, sconceZ);
+  sconceHalo.scale.set(0.42, 0.42, 1);
+  group.add(sconceHalo);
 
   // Subtle dark bronze turned vase accent on lower-left shelf (all boxy primitive wood blocks removed!)
   const vaseL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.105, 0.34, 20), brassMat);
@@ -759,17 +1180,96 @@ export function createAtelierRoom(params: {
     { position: new THREE.Vector3(RIGHT_CASE_X + 0.72, SHELF_YS[3], propZ + 0.02), rotationY: -1.2, targetSize: 0.48 },
   ];
 
-  const baseBrickColor = new THREE.Color(0x3b2a22);
-  const stormBrickColor = new THREE.Color(0x6e8cb8);
+  const baseBrickColor = new THREE.Color(0x6b5244);
+  const stormBrickColor = new THREE.Color(0x88a4cc);
 
   const updateAtmosphere = (elapsedSec: number, lightningFlash: number) => {
-    // Gentle organic incandescent breathing on the hanging right Edison pendant
+    // Gentle organic incandescent breathing on both real industrial lamps & center picture light
     const flicker = 0.95 + Math.sin(elapsedSec * 7.2) * 0.025 + Math.sin(elapsedSec * 15.8) * 0.015;
-    pendantHalo.material.opacity = 0.80 * flicker;
-    pendantPointLight.intensity = 4.2 * flicker;
+    pendantHalo.material.opacity = 0.50 * flicker;
+    pendantPointLight.intensity = 4.8 * flicker;
+    sconceHalo.material.opacity = 0.42 * flicker;
+    sconcePointLight.intensity = 3.4 * flicker;
+    centerPictureLight.intensity = 3.3 * (0.98 + Math.sin(elapsedSec * 4.1) * 0.02);
 
-    // Dramatic cool blue-white storm illumination on the dark brick walls during lightning strikes
+    // Dramatic cool blue-white storm illumination on the aged brick walls during lightning strikes
     brickMat.color.lerpColors(baseBrickColor, stormBrickColor, lightningFlash * 0.55);
+  };
+
+  const attachCeilingPendant = (sourceModel: THREE.Object3D) => {
+    const lamp = sourceModel.clone(true);
+    lamp.updateMatrixWorld(true);
+    const rawBox = new THREE.Box3().setFromObject(lamp);
+    const rawSize = rawBox.getSize(new THREE.Vector3());
+    const targetDropH = CEIL_Y - pendantTargetBottomY; // ~2.09 units from ceiling down to shade bottom
+    const scale = targetDropH / Math.max(rawSize.y, 0.001);
+    lamp.scale.setScalar(scale);
+
+    lamp.updateMatrixWorld(true);
+    const scaledBox = new THREE.Box3().setFromObject(lamp);
+    const center = scaledBox.getCenter(new THREE.Vector3());
+    // Align ceiling canopy flush to y = 0 inside pendantAnchor (which sits at y = CEIL_Y)
+    lamp.position.set(-center.x, -scaledBox.max.y, -center.z);
+
+    lamp.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+        child.castShadow = false;
+        child.receiveShadow = false;
+        const mName = child.material.name.toLowerCase();
+        if (mName.includes("glass")) {
+          child.material.color.setHex(0xffe2ad);
+          child.material.emissive = new THREE.Color(0xff9c30);
+          child.material.emissiveIntensity = 2.8;
+          child.material.roughness = 0.16;
+          child.material.envMapIntensity = 0.7;
+          child.material.needsUpdate = true;
+        } else {
+          // Authentic weathered metal hood with subtle warm emissive interior bounce
+          child.material.emissive = new THREE.Color(0xff962c);
+          child.material.emissiveIntensity = 0.72;
+          child.material.envMapIntensity = 0.55;
+          child.material.needsUpdate = true;
+        }
+      }
+    });
+
+    pendantAnchor.add(lamp);
+  };
+
+  const attachWallSconce = (sourceModel: THREE.Object3D) => {
+    const sconce = sourceModel.clone(true);
+    sconce.updateMatrixWorld(true);
+    const rawBox = new THREE.Box3().setFromObject(sconce);
+    const rawSize = rawBox.getSize(new THREE.Vector3());
+    const scale = 0.76 / Math.max(rawSize.y, 0.001);
+    sconce.scale.setScalar(scale);
+
+    sconce.updateMatrixWorld(true);
+    const scaledBox = new THREE.Box3().setFromObject(sconce);
+    const center = scaledBox.getCenter(new THREE.Vector3());
+    // Align mounting backplate flush to local Z = 0 so it sits tightly against the right brick wall
+    sconce.position.set(-center.x, -center.y, -scaledBox.min.z);
+
+    sconce.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+        child.castShadow = false;
+        child.receiveShadow = false;
+        const mName = child.material.name.toLowerCase();
+        if (mName.includes("bulb")) {
+          child.material.color.setHex(0xffe6b8);
+          child.material.emissive = new THREE.Color(0xff9e34);
+          child.material.emissiveIntensity = 2.6;
+          child.material.roughness = 0.18;
+          child.material.envMapIntensity = 0.6;
+          child.material.needsUpdate = true;
+        } else {
+          child.material.envMapIntensity = 0.68;
+          child.material.needsUpdate = true;
+        }
+      }
+    });
+
+    sconceAnchor.add(sconce);
   };
 
   return {
@@ -799,5 +1299,7 @@ export function createAtelierRoom(params: {
       const slots = lowPolyMode ? plantSlots.slice(0, 1) : plantSlots;
       slots.forEach((slot) => placeClonedProp(group, src, slot));
     },
+    attachCeilingPendant,
+    attachWallSconce,
   };
 }

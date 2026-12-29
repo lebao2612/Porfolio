@@ -18,13 +18,19 @@ import {
 } from "./createHandPickupController";
 import {
   createChillRainAudio,
+  playLampSwitchSound,
   type ChillRainAudioController,
 } from "@/lib/rainAudio";
+import { createLofiAudio, type LofiAudioController } from "@/lib/lofiAudio";
+
+type InteractivePropAction = "toggle-lamp" | "open-contact";
 
 interface Studio3DSceneProps {
   locale: Locale;
   onChangeLocale: (locale: Locale) => void;
   onSelectSection: (section: StudioSectionId) => void;
+  onOpenContact?: () => void;
+  onOpenPalette?: () => void;
   isActive?: boolean;
 }
 
@@ -58,6 +64,8 @@ const MODEL_PATHS = {
   vintageBooks: "/models/book_set_vintage.glb",
   vintageCamera: "/models/vintage_camera.glb",
   pottedPlant: "/models/potted_plant_04.glb",
+  ceilingLamp: "/models/hanging_industrial_lamp.glb",
+  wallSconce: "/models/industrial_wall_sconce.glb",
 } as const;
 
 function createGlowParticleTexture(): THREE.CanvasTexture {
@@ -193,25 +201,33 @@ export default function Studio3DScene({
   locale,
   onChangeLocale,
   onSelectSection,
+  onOpenContact,
+  onOpenPalette,
   isActive = true,
 }: Studio3DSceneProps) {
   const studio = getStudioContent(locale);
   const canvasHostRef = useRef<HTMLDivElement>(null);
 
   const [hoveredId, setHoveredId] = useState<StudioSectionId | null>(null);
+  const [hoveredProp, setHoveredProp] = useState<InteractivePropAction | null>(null);
+  const [lampOn, setLampOn] = useState(true);
   const [enteringId, setEnteringId] = useState<StudioSectionId | null>(null);
   const [showTransitionVeil, setShowTransitionVeil] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
   const [modelsLoadedCount, setModelsLoadedCount] = useState(0);
   const [rainSoundOn, setRainSoundOn] = useState(false);
+  const [lofiSoundOn, setLofiSoundOn] = useState(false);
 
   const rainAudioRef = useRef<ChillRainAudioController | null>(null);
+  const lofiAudioRef = useRef<LofiAudioController | null>(null);
   const anchorElRefs = useRef<Record<StudioSectionId, HTMLDivElement | null>>({
     achievements: null,
     journey: null,
     book: null,
   });
   const hoveredRef = useRef<StudioSectionId | null>(null);
+  const hoveredPropRef = useRef<InteractivePropAction | null>(null);
+  const lampOnRef = useRef<boolean>(true);
   const enteringRef = useRef<StudioSectionId | null>(null);
   const isActiveRef = useRef<boolean>(isActive);
   const loopControlRef = useRef<{
@@ -220,12 +236,26 @@ export default function Studio3DScene({
     startPickup: (id: StudioSectionId) => void;
   } | null>(null);
   const onSelectRef = useRef(onSelectSection);
+  const onOpenContactRef = useRef(onOpenContact);
   const enterTimerRef = useRef<number | null>(null);
   const veilTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     onSelectRef.current = onSelectSection;
   }, [onSelectSection]);
+
+  useEffect(() => {
+    onOpenContactRef.current = onOpenContact;
+  }, [onOpenContact]);
+
+  const toggleDeskLamp = useCallback(() => {
+    setLampOn((prev) => {
+      const next = !prev;
+      lampOnRef.current = next;
+      playLampSwitchSound(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     isActiveRef.current = isActive;
@@ -296,6 +326,20 @@ export default function Studio3DScene({
     }
   }, []);
 
+  const toggleLofiSound = useCallback(async () => {
+    if (!lofiAudioRef.current) {
+      lofiAudioRef.current = createLofiAudio();
+    }
+    const ctrl = lofiAudioRef.current;
+    if (ctrl.isPlaying()) {
+      ctrl.stop();
+      setLofiSoundOn(false);
+    } else {
+      const ok = await ctrl.start();
+      setLofiSoundOn(ok);
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
       if (enterTimerRef.current) {
@@ -306,6 +350,8 @@ export default function Studio3DScene({
       }
       rainAudioRef.current?.dispose();
       rainAudioRef.current = null;
+      lofiAudioRef.current?.dispose();
+      lofiAudioRef.current = null;
     };
   }, []);
 
@@ -428,8 +474,9 @@ export default function Studio3DScene({
       const aspect = w / Math.max(h, 1);
       camera.aspect = aspect;
       if (aspect < 0.85) {
-        baseCamPos.set(0.0, 3.25, 8.95);
-        baseCamTarget.set(0.0, 0.65, -0.25);
+        // Mobile portrait framing: balanced distance keeping all 3 interactive artifacts & desk framed cleanly
+        baseCamPos.set(0.0, 2.92, 8.15);
+        baseCamTarget.set(0.0, 0.72, -0.32);
       } else if (aspect < 1.25) {
         baseCamPos.set(0.0, 2.55, 7.15);
         baseCamTarget.set(0.0, 0.78, -0.35);
@@ -627,6 +674,33 @@ export default function Studio3DScene({
     let compassLidNode: THREE.Object3D | null = null;
     let compassLidBaseRotX = -2.09;
     let lampGlowSprite: THREE.Sprite | null = null;
+    let lampBulbMat: THREE.MeshStandardMaterial | null = null;
+    let lampHoodMat: THREE.MeshStandardMaterial | null = null;
+    let lampFilamentMesh: THREE.Mesh | null = null;
+    let frameAnchorGroup: THREE.Group | null = null;
+    let lampFactor = 1.0;
+
+    // Interactive raycast hitboxes for the two ambient hero desk props:
+    // 1) Left Edison Pipe Lamp -> mechanical click toggle (Midnight Rain Mode!)
+    const lampHitbox = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.66, 0.52, 2.05, 14),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    lampHitbox.position.set(-3.16, 1.0, -0.92);
+    lampHitbox.userData.propAction = "toggle-lamp" satisfies InteractivePropAction;
+    scene.add(lampHitbox);
+    hitMeshes.push(lampHitbox);
+
+    // 2) Right Tabletop Portrait Frame -> opens Quick Contact & CV Modal
+    const frameHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(1.12, 1.32, 0.72),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    frameHitbox.position.set(2.78, 0.64, -0.78);
+    frameHitbox.rotation.y = -0.38;
+    frameHitbox.userData.propAction = "open-contact" satisfies InteractivePropAction;
+    scene.add(frameHitbox);
+    hitMeshes.push(frameHitbox);
 
     // --- BOOK (BOTTOM-CENTER): Real Photogrammetry 3D Leather Book + Gold-Foil Decal ---
     const bookRoot = new THREE.Group();
@@ -706,7 +780,21 @@ export default function Studio3DScene({
         if (isDisposed) return;
         atelierRoom.populatePlants(gltf.scene);
       });
+      loader.load(MODEL_PATHS.ceilingLamp, (gltf) => {
+        if (isDisposed) return;
+        atelierRoom.attachCeilingPendant(gltf.scene);
+      });
+      loader.load(MODEL_PATHS.wallSconce, (gltf) => {
+        if (isDisposed) return;
+        atelierRoom.attachWallSconce(gltf.scene);
+      });
     };
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    let introStartMs: number | null = null;
+    let introDone = Boolean(prefersReducedMotion || isSoftwareWebGL);
 
     const markLoaded = () => {
       loadedCounter += 1;
@@ -717,6 +805,12 @@ export default function Studio3DScene({
         setModelsLoadedCount(loadedCounter);
       }
       if (loadedCounter >= 6) {
+        if (!introDone && introStartMs === null) {
+          introStartMs = performance.now();
+          // Start camera gently elevated & pulled back for a silky 1.25s establishing glide into the desk
+          camera.position.set(baseCamPos.x, baseCamPos.y + 0.54, baseCamPos.z + 0.92);
+          currentCamTarget.set(baseCamTarget.x, baseCamTarget.y + 0.14, baseCamTarget.z);
+        }
         // Load background bookcase props right after the 6 hero desk models are ready
         triggerRoomPropsLoad();
       }
@@ -808,6 +902,7 @@ export default function Studio3DScene({
             ) {
               child.material.emissive = new THREE.Color(0x3a220b);
               child.material.emissiveIntensity = 0.55;
+              lampHoodMat = child.material;
             }
           }
         });
@@ -829,6 +924,7 @@ export default function Studio3DScene({
               child.material.opacity = 0.58;
               child.material.transparent = true;
               child.material.needsUpdate = true;
+              lampBulbMat = child.material;
             }
           });
 
@@ -844,6 +940,7 @@ export default function Studio3DScene({
           filamentCore.position.copy(bulbWorldCenter);
           filamentCore.rotation.z = -0.35;
           scene.add(filamentCore);
+          lampFilamentMesh = filamentCore;
 
           // Soft warm amber volumetric halo inside the lampshade
           const glowTex = createGlowParticleTexture();
@@ -929,6 +1026,7 @@ export default function Studio3DScene({
         // Model front faces +X -> -PI/2 faces viewer (+Z), extra -0.38 rad angles it gracefully inward from right corner
         frameAnchor.rotation.y = -Math.PI / 2 - 0.38;
         frameAnchor.add(frameObj);
+        frameAnchorGroup = frameAnchor;
 
         // Configure Poly Haven's 3 authentic PBR sub-materials: dark wood + physical mat, recessed artwork, & clear glass pane
         frameObj.traverse((child) => {
@@ -1091,16 +1189,19 @@ export default function Studio3DScene({
 
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(hitMeshes, false);
-      const nextHover =
-        hits.length > 0
-          ? (hits[0].object.userData.sectionId as StudioSectionId)
-          : null;
+      const hitData = hits.length > 0 ? hits[0].object.userData : null;
+      const nextHover = (hitData?.sectionId as StudioSectionId | undefined) ?? null;
+      const nextProp = (hitData?.propAction as InteractivePropAction | undefined) ?? null;
 
       if (nextHover !== hoveredRef.current) {
         hoveredRef.current = nextHover;
         setHoveredId(nextHover);
-        renderer.domElement.style.cursor = nextHover ? "pointer" : "grab";
       }
+      if (nextProp !== hoveredPropRef.current) {
+        hoveredPropRef.current = nextProp;
+        setHoveredProp(nextProp);
+      }
+      renderer.domElement.style.cursor = nextHover || nextProp ? "pointer" : "grab";
     };
 
     const finishDrag = (e?: PointerEvent) => {
@@ -1115,15 +1216,22 @@ export default function Studio3DScene({
           // Ignore pointer capture restrictions
         }
       }
-      renderer.domElement.style.cursor = hoveredRef.current ? "pointer" : "grab";
+      renderer.domElement.style.cursor =
+        hoveredRef.current || hoveredPropRef.current ? "pointer" : "grab";
     };
 
     const onPointerLeave = () => {
       parallaxTarget.x = 0;
       parallaxTarget.y = 0;
-      if (!isDragging && hoveredRef.current !== null) {
-        hoveredRef.current = null;
-        setHoveredId(null);
+      if (!isDragging) {
+        if (hoveredRef.current !== null) {
+          hoveredRef.current = null;
+          setHoveredId(null);
+        }
+        if (hoveredPropRef.current !== null) {
+          hoveredPropRef.current = null;
+          setHoveredProp(null);
+        }
         renderer.domElement.style.cursor = "grab";
       }
     };
@@ -1140,13 +1248,19 @@ export default function Studio3DScene({
       raycaster.setFromCamera(new THREE.Vector2(nx, ny), camera);
       const hits = raycaster.intersectObjects(hitMeshes, false);
       if (hits.length > 0) {
-        const sectionId = hits[0].object.userData.sectionId as StudioSectionId;
-        triggerSelect(sectionId);
+        const data = hits[0].object.userData;
+        if (data.sectionId) {
+          triggerSelect(data.sectionId as StudioSectionId);
+        } else if (data.propAction === "toggle-lamp") {
+          toggleDeskLamp();
+        } else if (data.propAction === "open-contact") {
+          onOpenContactRef.current?.();
+        }
       }
     };
 
     const onDoubleClick = () => {
-      if (enteringRef.current || hoveredRef.current) return;
+      if (enteringRef.current || hoveredRef.current || hoveredPropRef.current) return;
       dragAngleTarget.yaw = 0;
       dragAngleTarget.pitch = 0;
     };
@@ -1279,8 +1393,10 @@ const animate = () => {
     : { active: false, progress: 0, sectionId: null as StudioSectionId | null };
 
   if (pickupState.active) {
+    introDone = true;
     // Hand pickup choreography drives camera lean-in and held object directly
   } else if (activeEnter) {
+    introDone = true;
     const focusWorld = OBJECT_POSITIONS[activeEnter];
     const desiredCam = new THREE.Vector3(
       focusWorld.x * 0.8,
@@ -1290,6 +1406,26 @@ const animate = () => {
     const desiredLook = new THREE.Vector3(focusWorld.x, 0.45, focusWorld.z);
     camera.position.lerp(desiredCam, 0.09);
     currentCamTarget.lerp(desiredLook, 0.11);
+  } else if (!introDone && introStartMs !== null) {
+    if (isDragging) {
+      introDone = true;
+    } else {
+      const p = Math.min((nowMs - introStartMs) / 1250, 1);
+      const ease = 1 - Math.pow(1 - p, 3);
+      camera.position.set(
+        baseCamPos.x,
+        baseCamPos.y + 0.54 * (1 - ease),
+        baseCamPos.z + 0.92 * (1 - ease)
+      );
+      currentCamTarget.set(
+        baseCamTarget.x,
+        baseCamTarget.y + 0.14 * (1 - ease),
+        baseCamTarget.z
+      );
+      if (p >= 1) {
+        introDone = true;
+      }
+    }
   } else {
     const totalYaw = THREE.MathUtils.clamp(
       dragAngleCurrent.yaw + parallaxCurrent.x * 0.045,
@@ -1319,13 +1455,34 @@ const animate = () => {
   }
   camera.lookAt(currentCamTarget);
 
+  // Smooth Edison lamp ON/OFF switch animation (toggles cozy Midnight Rain Mode!)
+  const targetLamp = lampOnRef.current ? 1.0 : 0.0;
+  lampFactor += (targetLamp - lampFactor) * 0.16;
+
   // Subtle living flicker on the Edison filament bulb, warm desk lamp light & shadow key
   const flicker = Math.sin(t * 7.5) * 0.18 + Math.sin(t * 2.1) * 0.22;
-  pipeLampLight.intensity = 12.2 + flicker * 0.65;
-  lampShadowLight.intensity = 1.72 + flicker * 0.08;
+  pipeLampLight.intensity = (12.2 + flicker * 0.65) * lampFactor;
+  lampShadowLight.intensity = 0.22 + (0.68 + flicker * 0.05) * lampFactor;
   if (lampGlowSprite) {
     const s = 0.68 + flicker * 0.06;
     lampGlowSprite.scale.set(s, s, 1);
+    lampGlowSprite.material.opacity = (0.76 + flicker * 0.08) * lampFactor;
+    lampGlowSprite.visible = lampFactor > 0.02;
+  }
+  if (lampBulbMat) {
+    lampBulbMat.emissiveIntensity = 2.6 * lampFactor;
+    lampBulbMat.opacity = 0.24 + 0.34 * lampFactor;
+  }
+  if (lampHoodMat) {
+    lampHoodMat.emissiveIntensity = 0.55 * lampFactor;
+  }
+  if (lampFilamentMesh) {
+    lampFilamentMesh.visible = lampFactor > 0.05;
+  }
+  if (frameAnchorGroup) {
+    const frameHovered = hoveredPropRef.current === "open-contact";
+    const targetFrameY = frameHovered ? 0.055 : 0;
+    frameAnchorGroup.position.y += (targetFrameY - frameAnchorGroup.position.y) * 0.14;
   }
 
   // Dynamic hover spotlight glides smoothly over active artifact
@@ -1389,7 +1546,9 @@ const animate = () => {
   const rainTelemetry = windowRainSystem.update(t, camera.position, roomWallGroup.position);
   const flash = rainTelemetry.flashIntensity;
   // Realistic 3D cool blue-white lightning light spill through the left window onto the desk, lamp, trophy & brick walls!
-  windowCoolLight.intensity = 0.24 + flash * 4.2;
+  // Slightly amplifies cozy midnight-blue moonlight when the Edison desk lamp is switched OFF!
+  const baseMoonlight = 0.24 + (1.0 - lampFactor) * 0.26;
+  windowCoolLight.intensity = baseMoonlight + flash * 4.2;
   windowCoolLight.color.lerpColors(baseWindowLightColor, stormWindowLightColor, flash);
   hemiLight.intensity = 0.11 + flash * 0.46;
   atelierRoom.updateAtmosphere(t, flash);
@@ -1507,7 +1666,7 @@ return () => {
     container.removeChild(renderer.domElement);
   }
 };
-  }, [triggerSelect]);
+  }, [triggerSelect, toggleDeskLamp]);
 
 const objectOrder: StudioSectionId[] = ["achievements", "journey", "book"];
 const isLoadingModels = !webglFailed && modelsLoadedCount < 6;
@@ -1537,6 +1696,35 @@ return (
       }}
     />
 
+    {/* Editorial Midnight Atelier Loading Curtain (fades smoothly once the 6 hero desk models are ready) */}
+    <div
+      data-testid="studio-loading-curtain"
+      aria-hidden={!isLoadingModels}
+      className={`pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#05070e]/95 px-6 text-center backdrop-blur-md transition-opacity duration-500 ${isLoadingModels ? "opacity-100" : "opacity-0"
+        }`}
+    >
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#d4b075]/50 bg-[#101528]/90 font-serif text-xl font-bold text-[#e5c994] shadow-[0_0_36px_rgba(212,176,117,0.22)]">
+        LB
+      </div>
+      <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.32em] text-[#e5c994]/85">
+        {studio.hub.eyebrow}
+      </p>
+      <p className="mt-1.5 font-serif text-xl font-semibold text-white sm:text-2xl">
+        {studio.hub.title}
+      </p>
+      <div className="mt-5 h-1 w-56 overflow-hidden rounded-full bg-white/10">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-[#b88f4c] via-[#e5c994] to-[#f7e2b5] transition-[width] duration-300 ease-out"
+          style={{ width: `${Math.min(100, Math.round((modelsLoadedCount / 6) * 100))}%` }}
+        />
+      </div>
+      <p className="mt-2.5 font-mono text-[11px] text-slate-400">
+        {locale === "vi"
+          ? `Đang chuẩn bị bàn làm việc 3D (${Math.min(modelsLoadedCount, 6)}/6)...`
+          : `Preparing 3D studio desk (${Math.min(modelsLoadedCount, 6)}/6)...`}
+      </p>
+    </div>
+
     {/* Camera-entering transition veil (fades in ONLY at the peak of the POV hand lift) */}
     <div
       className={`pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#060913]/85 backdrop-blur-sm transition-opacity duration-250 ${showTransitionVeil ? "opacity-100" : "opacity-0"
@@ -1554,23 +1742,69 @@ return (
       )}
     </div>
 
-    {/* Top Studio HUD Header (full-width so branding & controls sit cleanly on left & right edges) */}
-    <header className="relative z-20 flex w-full items-center justify-between gap-3 px-4 pt-4 sm:px-8 sm:pt-6">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#d4b075]/45 bg-[#101528]/85 font-serif text-base font-bold text-[#e5c994] shadow-[0_0_24px_rgba(212,176,117,0.2)] backdrop-blur-md">
+    {/* Top Studio HUD Header (full-width, wrap-safe on mobile portrait and expansive on 21:9 ultrawide) */}
+    <header className="relative z-20 flex w-full flex-wrap items-center justify-between gap-2 px-3 pt-3 sm:flex-nowrap sm:gap-3 sm:px-8 sm:pt-6">
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#d4b075]/45 bg-[#101528]/85 font-serif text-sm font-bold text-[#e5c994] shadow-[0_0_24px_rgba(212,176,117,0.2)] backdrop-blur-md sm:h-10 sm:w-10 sm:text-base">
           LB
         </div>
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.26em] text-[#e5c994]/85">
+          <p className="font-mono text-[9px] uppercase tracking-[0.22em] text-[#e5c994]/85 sm:text-[10px] sm:tracking-[0.26em]">
             {studio.hub.eyebrow}
           </p>
-          <h1 className="font-serif text-base font-semibold tracking-tight text-white sm:text-lg">
+          <h1 className="font-serif text-sm font-semibold tracking-tight text-white sm:text-lg">
             {studio.hub.title}
           </h1>
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-1.5 sm:gap-2">
+        {onOpenPalette && (
+          <button
+            type="button"
+            data-testid="hub-palette-btn"
+            onClick={onOpenPalette}
+            title={locale === "vi" ? "Tìm kiếm nhanh (Ctrl+K)" : "Quick search (Ctrl+K)"}
+            className="hidden cursor-pointer items-center gap-1.5 rounded-full border border-white/14 bg-[#101528]/80 px-2.5 py-1 font-mono text-[11px] text-slate-300 backdrop-blur-md transition-colors hover:border-[#d4b075]/50 hover:text-white lg:inline-flex"
+          >
+            <span>⌘K</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          data-testid="desk-lamp-toggle"
+          onClick={toggleDeskLamp}
+          aria-pressed={lampOn}
+          title={
+            locale === "vi"
+              ? lampOn
+                ? "Tắt đèn bàn (Chế độ Đêm Mưa)"
+                : "Bật đèn bàn Edison"
+              : lampOn
+                ? "Switch off desk lamp (Midnight Rain Mode)"
+                : "Switch on Edison desk lamp"
+          }
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] backdrop-blur-md transition-all duration-200 ${lampOn
+            ? "border-amber-400/45 bg-amber-500/15 text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.18)]"
+            : "border-white/14 bg-[#101528]/80 text-slate-300 hover:border-amber-400/35 hover:text-amber-100"
+            }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`h-1.5 w-1.5 rounded-full ${lampOn ? "bg-amber-300 shadow-[0_0_8px_#fcd34d]" : "bg-slate-500"}`}
+          />
+          <span className="hidden sm:inline">
+            {locale === "vi"
+              ? lampOn
+                ? "Đèn: Bật"
+                : "Đèn: Tắt"
+              : lampOn
+                ? "Lamp: On"
+                : "Lamp: Off"}
+          </span>
+        </button>
+
         <button
           type="button"
           data-testid="rain-sound-toggle"
@@ -1617,6 +1851,45 @@ return (
           </span>
         </button>
 
+        <button
+          type="button"
+          data-testid="lofi-sound-toggle"
+          onClick={toggleLofiSound}
+          aria-pressed={lofiSoundOn}
+          title={
+            locale === "vi"
+              ? lofiSoundOn
+                ? "Tắt nhạc nền Lo-fi Piano"
+                : "Bật nhạc nền Lo-fi Piano êm dịu"
+              : lofiSoundOn
+                ? "Mute ambient Lo-fi piano"
+                : "Play warm Midnight Lo-fi piano"
+          }
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] backdrop-blur-md transition-all duration-200 ${lofiSoundOn
+            ? "border-violet-400/50 bg-violet-500/18 text-violet-200 shadow-[0_0_16px_rgba(167,139,250,0.22)]"
+            : "border-white/14 bg-[#101528]/80 text-slate-300 hover:border-violet-400/35 hover:text-violet-100"
+            }`}
+        >
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M9 18V5l12-2v13" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="18" cy="16" r="3" />
+          </svg>
+          <span className="hidden sm:inline">
+            {lofiSoundOn ? "Lo-fi: On" : "Lo-fi"}
+          </span>
+        </button>
+
         {isLoadingModels ? (
           <span className="hidden items-center gap-2 rounded-full border border-[#d4b075]/35 bg-[#101528]/80 px-3 py-1 font-mono text-[11px] text-[#f2d69d] backdrop-blur-md md:inline-flex">
             <span className="h-1.5 w-1.5 animate-ping rounded-full bg-[#e5c994]" />
@@ -1630,6 +1903,17 @@ return (
             PBR · Three.js
           </span>
         )}
+        {onOpenContact && (
+          <button
+            type="button"
+            data-testid="hub-contact-btn"
+            onClick={onOpenContact}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d4b075]/45 bg-[#d4b075]/15 px-3 py-1 font-mono text-[11px] font-medium text-[#f5dfb3] backdrop-blur-md transition-all duration-200 hover:border-[#e5c994] hover:bg-[#d4b075]/25"
+          >
+            <span>{locale === "vi" ? "CV & Liên hệ" : "CV & Contact"}</span>
+          </button>
+        )}
+
         <LanguageToggle
           locale={locale}
           onChange={onChangeLocale}
@@ -1688,12 +1972,12 @@ return (
                   ? `0 14px 40px ${meta.accent}42`
                   : "0 12px 34px rgba(0,0,0,0.62)",
               }}
-              className={`group relative block w-[200px] cursor-pointer rounded-2xl border px-3.5 py-2.5 text-left backdrop-blur-md transition-[transform,background-color,border-color,box-shadow] duration-200 sm:w-[238px] ${isHovered ? "scale-105 bg-[#0c1122]/94" : "bg-[#090d19]/84"
+              className={`group relative block w-[124px] cursor-pointer rounded-xl border px-2.5 py-1.5 text-left backdrop-blur-md transition-[transform,background-color,border-color,box-shadow] duration-200 sm:w-[238px] sm:rounded-2xl sm:px-3.5 sm:py-2.5 ${isHovered ? "scale-105 bg-[#0c1122]/94" : "bg-[#090d19]/84"
                 }`}
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                 <span
-                  className="whitespace-nowrap font-mono text-[10px] font-semibold uppercase tracking-[0.16em]"
+                  className="truncate whitespace-nowrap font-mono text-[8.5px] font-semibold uppercase tracking-[0.12em] sm:text-[10px] sm:tracking-[0.16em]"
                   style={{ color: meta.accent }}
                 >
                   {meta.badge}
@@ -1783,7 +2067,19 @@ return (
       </div>
 
       <p className="rounded-full border border-white/8 bg-[#070a14]/70 px-3.5 py-1 text-center font-mono text-[11px] tracking-wide text-slate-300 backdrop-blur-md">
-        {studio.hub.interactionHint}
+        {hoveredProp === "toggle-lamp"
+          ? locale === "vi"
+            ? lampOn
+              ? "💡 Nhấn đèn Edison để tắt đèn bàn (Chế độ Đêm Mưa)"
+              : "💡 Nhấn đèn Edison để bật lại đèn bàn"
+            : lampOn
+              ? "💡 Click Edison lamp to switch off (Midnight Rain Mode)"
+              : "💡 Click Edison lamp to switch back on"
+          : hoveredProp === "open-contact"
+            ? locale === "vi"
+              ? "🖼️ Nhấn khung ảnh Lê Bảo để mở thẻ Liên hệ & CV nhanh"
+              : "🖼️ Click Le Bao's portrait frame for Quick Contact & CV"
+            : studio.hub.interactionHint}
       </p>
     </footer>
   </section>

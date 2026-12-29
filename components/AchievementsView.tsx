@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Locale } from "@/data/portfolio";
 import {
   getStudioContent,
   type AchievementCategory,
-  type AchievementItem,
   type AchievementRarity,
   type StudioSectionId,
 } from "@/data/studio";
@@ -16,6 +15,7 @@ interface AchievementsViewProps {
   onChangeLocale: (locale: Locale) => void;
   onBackToHub: () => void;
   onNavigateSection: (section: StudioSectionId) => void;
+  initialProjectId?: string | null;
 }
 
 const RARITY_STYLES: Record<
@@ -56,6 +56,7 @@ export default function AchievementsView({
   onChangeLocale,
   onBackToHub,
   onNavigateSection,
+  initialProjectId = null,
 }: AchievementsViewProps) {
   const studio = getStudioContent(locale);
   const data = studio.achievements;
@@ -63,7 +64,24 @@ export default function AchievementsView({
   const [activeCategory, setActiveCategory] = useState<AchievementCategory>("all");
   const [activeLanguage, setActiveLanguage] = useState<string>("all");
   const [query, setQuery] = useState("");
-  const [selectedItem, setSelectedItem] = useState<AchievementItem | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialProjectId);
+
+  const selectedItem = useMemo(
+    () => (selectedId ? data.items.find((i) => i.id === selectedId) ?? null : null),
+    [selectedId, data.items]
+  );
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSelectedId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedId]);
 
   const allLanguages = useMemo(() => {
     const set = new Set<string>();
@@ -446,7 +464,8 @@ export default function AchievementsView({
                       )}
                       <button
                         type="button"
-                        onClick={() => setSelectedItem(item)}
+                        data-testid={`achievement-detail-btn-${item.id}`}
+                        onClick={() => setSelectedId(item.id)}
                         className="cursor-pointer rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:border-[#e5c994]/60 hover:bg-white/12"
                       >
                         {data.viewDetails}
@@ -460,36 +479,39 @@ export default function AchievementsView({
         )}
       </div>
 
-      {/* Inspect Achievement Modal */}
+      {/* Engineering Case Study Modal */}
       {selectedItem && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={selectedItem.title}
-          onClick={() => setSelectedItem(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+          data-testid="achievement-case-study-modal"
+          onClick={() => setSelectedId(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-4 backdrop-blur-md"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl rounded-2xl border border-[#d4b075]/45 bg-[#0d1224] p-6 shadow-[0_28px_72px_rgba(0,0,0,0.7)]"
+            className="max-h-[88dvh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-[#d4b075]/45 bg-gradient-to-b from-[#10162b] to-[#0a0e1c] p-6 shadow-[0_28px_80px_rgba(0,0,0,0.78)]"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#e5c994]">
                   {selectedItem.code} · {data.rarityLabels[selectedItem.rarity]} · +
                   {selectedItem.xp} XP
+                  {selectedItem.caseStudy ? ` · ${selectedItem.caseStudy.role}` : ""}
                 </p>
-                <h2 className="mt-1.5 font-serif text-2xl font-bold text-white">
+                <h2 className="mt-1.5 font-serif text-2xl font-bold text-white sm:text-3xl">
                   {selectedItem.title}
                 </h2>
                 <p className="mt-0.5 text-sm text-indigo-200">
-                  {selectedItem.subtitle}
+                  {selectedItem.subtitle} · {selectedItem.year}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedItem(null)}
-                className="cursor-pointer rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10"
+                data-testid="case-study-close-btn"
+                onClick={() => setSelectedId(null)}
+                className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10"
               >
                 {data.closeDetails}
               </button>
@@ -498,6 +520,62 @@ export default function AchievementsView({
             <p className="mt-4 text-sm leading-relaxed text-slate-300">
               {selectedItem.description}
             </p>
+
+            {/* Engineering Case Study: Impact KPIs + Problem -> Solution + Architecture */}
+            {selectedItem.caseStudy && (
+              <div className="mt-5 space-y-4">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {selectedItem.caseStudy.impact.map((metric) => (
+                    <div
+                      key={metric.label}
+                      className="rounded-2xl border border-[#d4b075]/25 bg-[#d4b075]/[0.07] px-3.5 py-2.5"
+                    >
+                      <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#e5c994]/80">
+                        {metric.label}
+                      </p>
+                      <p className="mt-0.5 font-serif text-base font-bold text-white">
+                        {metric.value}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-rose-300/90">
+                      {locale === "vi" ? "01 · Bài toán & Thách thức" : "01 · Challenge"}
+                    </p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                      {selectedItem.caseStudy.problem}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-emerald-300/90">
+                      {locale === "vi" ? "02 · Giải pháp Kỹ thuật" : "02 · Engineering Solution"}
+                    </p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                      {selectedItem.caseStudy.solution}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-indigo-400/20 bg-indigo-500/[0.06] p-4">
+                  <h3 className="font-mono text-[11px] uppercase tracking-[0.2em] text-indigo-200">
+                    {locale === "vi"
+                      ? "03 · Kiến trúc Hệ thống & Quyết định Kỹ thuật"
+                      : "03 · System Architecture & Technical Decisions"}
+                  </h3>
+                  <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-slate-200">
+                    {selectedItem.caseStudy.architecture.map((arch) => (
+                      <li key={arch} className="flex items-start gap-2.5">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-300" />
+                        <span>{arch}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
 
             <div className="mt-5">
               <h3 className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#e5c994]">

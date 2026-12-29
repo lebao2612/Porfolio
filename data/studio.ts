@@ -11,6 +11,14 @@ export type AchievementCategory =
 
 export type AchievementRarity = "legendary" | "epic" | "rare";
 
+export interface AchievementCaseStudy {
+  role: string;
+  problem: string;
+  solution: string;
+  architecture: string[];
+  impact: { label: string; value: string }[];
+}
+
 export interface AchievementItem {
   id: string;
   code: string;
@@ -25,6 +33,7 @@ export interface AchievementItem {
   status: "unlocked" | "in_progress";
   year: string;
   highlights: string[];
+  caseStudy?: AchievementCaseStudy;
   demo?: string;
   git?: string;
 }
@@ -213,6 +222,24 @@ const VI_STUDIO: StudioContent = {
           "Xây dựng chat real-time & thông báo tức thì bằng Socket.io kết hợp WebRTC (PeerJS).",
           "Đóng gói Docker và triển khai bản demo trực tuyến ổn định.",
         ],
+        caseStudy: {
+          role: "Full-Stack Developer",
+          problem:
+            "Xây dựng một mạng xã hội đầy đủ tính năng thời gian thực (bài viết, chat, gọi thoại/video P2P) mà vẫn đảm bảo độ trễ thấp, xác thực an toàn và triển khai gọn nhẹ.",
+          solution:
+            "Tách bạch RESTful APIs (CRUD, phân trang, JWT refresh) với lớp sự kiện real-time Socket.io + WebRTC signaling, đóng gói toàn bộ backend/frontend bằng Docker và phân phối qua AWS CloudFront.",
+          architecture: [
+            "React SPA kết nối REST API qua Axios interceptors tự động làm mới JWT token.",
+            "Socket.io room-based messaging đồng bộ trạng thái online, typing và thông báo tức thì.",
+            "WebRTC (PeerJS) xử lý luồng âm thanh/video trực tiếp P2P giảm tải băng thông máy chủ.",
+            "Docker Compose chuẩn hóa môi trường dev-prod kèm phân phối tĩnh AWS CloudFront.",
+          ],
+          impact: [
+            { label: "Giao tiếp", value: "Socket.io + WebRTC" },
+            { label: "Triển khai", value: "Docker + CloudFront" },
+            { label: "Trạng thái", value: "Live Production" },
+          ],
+        },
         git: "https://github.com/lebao2612/E-Communi",
         demo: "https://dsbzempbthi3k.cloudfront.net",
       },
@@ -235,6 +262,23 @@ const VI_STUDIO: StudioContent = {
           "Triển khai đặt chuyến, theo dõi lộ trình trực tiếp và chat qua gRPC streaming & Protobuf.",
           "Tích hợp Mapbox, xác thực sinh trắc học, push notification và giám sát Firebase.",
         ],
+        caseStudy: {
+          role: "Mobile Developer (Flutter)",
+          problem:
+            "Dịch vụ đặt tài xế lái hộ đòi hỏi cập nhật tọa độ tài xế liên tục trên bản đồ, khớp chuyến tức thì và giữ pin/băng thông di động tối ưu.",
+          solution:
+            "Áp dụng Clean Layered Architecture với Riverpod state management, thay thế polling truyền thống bằng gRPC bidirectional streaming (Protobuf) kết hợp Mapbox SDK mượt mà.",
+          architecture: [
+            "Tách 3 lớp Presentation (Riverpod) → Domain → Data Repositories (Dio + gRPC stubs).",
+            "Bi-directional gRPC stream phát tọa độ GPS & trạng thái chuyến đi theo thời gian thực.",
+            "Sinh trắc học cục bộ + Firebase Cloud Messaging nhắc tài xế & khách tức thì.",
+          ],
+          impact: [
+            { label: "Giao thức", value: "gRPC + Protobuf" },
+            { label: "Bản đồ", value: "Mapbox Live GPS" },
+            { label: "Kiến trúc", value: "Riverpod Clean" },
+          ],
+        },
       },
       {
         id: "secom-landing",
@@ -255,6 +299,23 @@ const VI_STUDIO: StudioContent = {
           "Tối ưu trải nghiệm người dùng và đồng bộ nhận diện thương hiệu doanh nghiệp.",
           "Cải thiện hiệu năng hiển thị và khả năng bảo trì component dùng lại.",
         ],
+        caseStudy: {
+          role: "Full-Stack Developer (Fresher)",
+          problem:
+            "Trang giới thiệu cũ thiếu phân cấp thị giác rõ ràng trên mobile và khó tái sử dụng các section khi đội marketing cần cập nhật chiến dịch mới.",
+          solution:
+            "Xây dựng lại toàn bộ Landing Page bằng bộ component module hóa với Next.js + Tailwind CSS, chuẩn hóa spacing, typography và luồng CTA rõ ràng.",
+          architecture: [
+            "Hệ thống section component tái sử dụng theo dữ liệu cấu hình sạch sẽ.",
+            "Responsive grid từ mobile 375px tới màn hình desktop rộng.",
+            "Tối ưu tài nguyên ảnh và phân tách CSS gọn nhẹ giảm thời gian tải trang.",
+          ],
+          impact: [
+            { label: "Thiết bị", value: "100% Responsive" },
+            { label: "Kiến trúc", value: "Modular Sections" },
+            { label: "Môi trường", value: "Production Corp" },
+          ],
+        },
       },
       {
         id: "portfolio-3d-studio",
@@ -275,6 +336,23 @@ const VI_STUDIO: StudioContent = {
           "Kết hợp cuốn sách 3D lật trang vật lý kèm âm thanh giấy, tìm kiếm nhanh Ctrl+K và chế độ Reader.",
           "Kiểm thử tự động hóa giao diện bằng Playwright E2E.",
         ],
+        caseStudy: {
+          role: "Creator & 3D Web Engineer",
+          problem:
+            "Portfolio web truyền thống khó thể hiện trực quan chiều sâu kỹ thuật đồ họa, tối ưu hiệu năng và độ trau chuốt tương tác trong 10 giây đầu tiên.",
+          solution:
+            "Dựng căn phòng 3D Midnight Atelier vuông 90° hoàn chỉnh bằng Three.js PBR, hậu kỳ bokeh ống kính f/1.8 + Gaussian bloom, tay POV 7 xương nhặt vật thể, mưa/sấm chớp GLSL + Web Audio và cuốn sách Flipbook 3D.",
+          architecture: [
+            "Nén lượng tử KHR_mesh_quantization + EXT_texture_webp giữ 13 model 3D dưới 3.9 MB.",
+            "Custom Linear HDR Post-FX: DepthTexture Bokeh + 2-Pass Separable Bloom + FXAA + ACES.",
+            "Keep-alive mounting cho canvas 3D (quay lại phòng 0ms) + cổng Harness CI Playwright tự động.",
+          ],
+          impact: [
+            { label: "13 Models 3D", value: "3.88 MB WebP" },
+            { label: "Hậu kỳ", value: "f/1.8 DoF + Bloom" },
+            { label: "Chất lượng", value: "100% CI Harness" },
+          ],
+        },
       },
       {
         id: "ecommerce-system",
@@ -294,6 +372,23 @@ const VI_STUDIO: StudioContent = {
           "Xây dựng hệ thống REST APIs cho xác thực, quản lý danh mục sản phẩm và vòng đời đơn hàng.",
           "Chuyển hóa chuẩn xác thiết kế Figma thành giao diện responsive mượt mà.",
         ],
+        caseStudy: {
+          role: "Full-Stack Developer",
+          problem:
+            "Cần quy trình mua sắm liền mạch từ tìm kiếm lọc sản phẩm, giỏ hàng bền vững đến theo dõi trạng thái đơn hàng và trang quản trị.",
+          solution:
+            "Xây dựng backend Express + MongoDB rõ ràng theo mô hình MVC/REST kết hợp React frontend đồng bộ trạng thái giỏ hàng và kiểm soát quyền truy cập theo vai trò.",
+          architecture: [
+            "REST APIs phân tách module Auth, Catalog, Cart và Order Lifecycle.",
+            "Middleware xác thực JWT và kiểm tra vai trò Admin/Customer cho từng endpoint.",
+            "Chuyển đổi giao diện Figma sang React components responsive.",
+          ],
+          impact: [
+            { label: "Stack", value: "MERN Full-Stack" },
+            { label: "Quy trình", value: "Git Team Flow" },
+            { label: "Phân quyền", value: "RBAC + JWT" },
+          ],
+        },
         git: "https://github.com/lebao2612/Web_Project",
       },
       {
@@ -314,6 +409,23 @@ const VI_STUDIO: StudioContent = {
           "Phát triển dashboard trực quan riêng biệt cho vai trò bệnh nhân và bác sĩ.",
           "Triển khai tìm kiếm, lọc dữ liệu nâng cao, validation biểu mẫu và tích hợp API.",
         ],
+        caseStudy: {
+          role: "Frontend Developer",
+          problem:
+            "Dữ liệu lịch khám và hồ sơ bệnh nhân nhiều trường thông tin phức tạp, dễ sai sót nếu biểu mẫu không được kiểm tra chặt và luồng lọc chậm.",
+          solution:
+            "Thiết kế giao diện dashboard phân tách rõ góc nhìn Bác sĩ và Bệnh nhân, xây dựng bộ lọc đa tiêu chí mượt và lớp validation đầu vào chặt chẽ trước khi gửi API.",
+          architecture: [
+            "Phân tách luồng giao diện theo vai trò Doctor Dashboard & Patient Portal.",
+            "Tổ chức style SCSS theo module đảm bảo nhất quán màu sắc và bảng dữ liệu.",
+            "Lớp helper validation chuẩn hóa thông tin y tế trước khi gọi REST APIs.",
+          ],
+          impact: [
+            { label: "Vai trò", value: "Doctor & Patient" },
+            { label: "Biểu mẫu", value: "Strict Validation" },
+            { label: "Tìm kiếm", value: "Multi-Filter UI" },
+          ],
+        },
         git: "https://github.com/lebao2612/medical-system",
       },
       {
@@ -335,6 +447,23 @@ const VI_STUDIO: StudioContent = {
           "Thử nghiệm hệ thống điều khiển mượt 60FPS, hiệu ứng hạt (particle) và âm thanh tổng hợp.",
           "Sẵn sàng mở rộng thêm nhiều tựa game đa thể loại vào kho thành tựu.",
         ],
+        caseStudy: {
+          role: "Creative & Game Developer",
+          problem:
+            "Đưa trải nghiệm game 60FPS có phản hồi âm thanh, hạt hiệu ứng và va chạm mượt mà lên thẳng trình duyệt không cần cài đặt nặng.",
+          solution:
+            "Xây dựng kiến trúc vòng lặp fixed-timestep decoupled khỏi React render, kết hợp WebGL/Canvas và Web Audio API tổng hợp hiệu ứng âm thanh không tốn băng thông.",
+          architecture: [
+            "Fixed-timestep update loop đảm bảo vật lý ổn định trên màn hình 60Hz–144Hz.",
+            "Web Audio API procedural SFX giúp phản hồi thao tác 0ms.",
+            "Cấu trúc plugin-ready để bổ sung thêm mini-game trực tiếp vào kho Thành Tựu.",
+          ],
+          impact: [
+            { label: "Mục tiêu", value: "60FPS Native Web" },
+            { label: "Âm thanh", value: "Zero-Asset Audio" },
+            { label: "Trạng thái", value: "Active R&D" },
+          ],
+        },
       },
     ],
   },
@@ -622,6 +751,24 @@ const EN_STUDIO: StudioContent = {
           "Built live messaging and notifications using Socket.io & WebRTC (PeerJS).",
           "Containerized with Docker and shipped a live demo on CloudFront.",
         ],
+        caseStudy: {
+          role: "Full-Stack Developer",
+          problem:
+            "Delivering a real-time social network with feeds, instant messaging, and P2P voice/video calls while maintaining low latency, secure auth, and repeatable deployment.",
+          solution:
+            "Decoupled stateless REST APIs (CRUD, feeds, JWT refresh) from stateful Socket.io event rooms and WebRTC signaling, containerized with Docker and delivered globally via AWS CloudFront.",
+          architecture: [
+            "React SPA with Axios interceptors handling seamless JWT session refresh.",
+            "Room-scoped Socket.io messaging syncing presence, typing state, and live notifications.",
+            "PeerJS / WebRTC direct P2P media channels reducing backend bandwidth overhead.",
+            "Docker Compose environment parity paired with AWS CloudFront edge distribution.",
+          ],
+          impact: [
+            { label: "Real-Time", value: "Socket.io + WebRTC" },
+            { label: "Deployment", value: "Docker + CloudFront" },
+            { label: "Status", value: "Live Production" },
+          ],
+        },
         git: "https://github.com/lebao2612/E-Communi",
         demo: "https://dsbzempbthi3k.cloudfront.net",
       },
@@ -644,6 +791,23 @@ const EN_STUDIO: StudioContent = {
           "Implemented booking, real-time tracking, and chat via gRPC streaming & Protobuf.",
           "Integrated Mapbox maps, biometric auth, notifications, and Firebase monitoring.",
         ],
+        caseStudy: {
+          role: "Mobile Developer (Flutter)",
+          problem:
+            "Driver-on-demand dispatch requires continuous live map telemetry, instant ride matching, and resilient mobile networking without draining battery.",
+          solution:
+            "Implemented Clean Layered Architecture powered by Riverpod and replaced HTTP polling with compact Protobuf gRPC bidirectional streams paired with Mapbox SDK.",
+          architecture: [
+            "Strict 3-layer separation: Presentation (Riverpod) → Domain → Data Repositories (Dio + gRPC).",
+            "Bidirectional gRPC streams synchronizing live driver coordinates and ride state.",
+            "Biometric sign-in + Firebase Cloud Messaging for real-time trip alerts.",
+          ],
+          impact: [
+            { label: "Transport", value: "gRPC + Protobuf" },
+            { label: "Mapping", value: "Mapbox Live GPS" },
+            { label: "Architecture", value: "Riverpod Clean" },
+          ],
+        },
       },
       {
         id: "secom-landing",
@@ -664,6 +828,23 @@ const EN_STUDIO: StudioContent = {
           "Aligned typography and brand identity for stronger user clarity.",
           "Engineered reusable modular components for faster marketing iteration.",
         ],
+        caseStudy: {
+          role: "Full-Stack Developer (Fresher)",
+          problem:
+            "The legacy corporate landing page lacked mobile hierarchy clarity and made marketing content updates slow due to tightly coupled markup.",
+          solution:
+            "Rebuilt the page from scratch with modular Next.js & Tailwind CSS section primitives, clear typographic scale, and crisp conversion-focused CTAs.",
+          architecture: [
+            "Data-driven modular section components enabling rapid content updates.",
+            "Fluid responsive grids tested from 375px mobile up to ultrawide desktop.",
+            "Lean asset delivery and semantic markup improving perceived load speed.",
+          ],
+          impact: [
+            { label: "Viewport", value: "100% Responsive" },
+            { label: "System", value: "Modular Sections" },
+            { label: "Release", value: "Production Corp" },
+          ],
+        },
       },
       {
         id: "portfolio-3d-studio",
@@ -684,6 +865,23 @@ const EN_STUDIO: StudioContent = {
           "Integrated a tactile 3D flipbook with paper audio, Ctrl+K search palette, and Reader view.",
           "Verified with automated Playwright E2E test suites.",
         ],
+        caseStudy: {
+          role: "Creator & 3D Web Engineer",
+          problem:
+            "Static developer portfolios rarely communicate real-time graphics craft, performance engineering, and interaction polish within the first 10 seconds.",
+          solution:
+            "Engineered a true 90-degree 3D Midnight Atelier studio in Three.js with f/1.8 optical Depth-of-Field bokeh, separable Gaussian bloom, 7-bone rigged POV hands, GLSL rain/lightning, Web Audio synthesis, and a tactile 3D Flipbook.",
+          architecture: [
+            "KHR_mesh_quantization + EXT_texture_webp keeping 13 real PBR GLB models under 3.9 MB.",
+            "Custom Linear HDR Post-FX pipeline: DepthTexture Bokeh + 2-Pass Bloom + FXAA + ACES.",
+            "Keep-alive 3D hub mounting (0ms return) + automated Playwright & asset-budget CI Harness.",
+          ],
+          impact: [
+            { label: "13 3D Models", value: "3.88 MB WebP" },
+            { label: "Post-FX", value: "f/1.8 DoF + Bloom" },
+            { label: "Quality", value: "100% CI Harness" },
+          ],
+        },
       },
       {
         id: "ecommerce-system",
@@ -703,6 +901,23 @@ const EN_STUDIO: StudioContent = {
           "Built authentication, product catalog, and order lifecycle APIs.",
           "Translated Figma designs into responsive React views in a team Git workflow.",
         ],
+        caseStudy: {
+          role: "Full-Stack Developer",
+          problem:
+            "Coordinating product filtering, persistent shopping cart state, role-guarded admin operations, and checkout flows cleanly across a multi-developer codebase.",
+          solution:
+            "Designed modular Express + MongoDB REST endpoints paired with a responsive React storefront and strict role-based JWT middleware.",
+          architecture: [
+            "Modular REST API domains covering Auth, Catalog, Cart, and Order Lifecycle.",
+            "JWT authentication and Admin/Customer RBAC guards on protected mutations.",
+            "Pixel-accurate Figma-to-React translation under structured Git PR workflows.",
+          ],
+          impact: [
+            { label: "Stack", value: "MERN Full-Stack" },
+            { label: "Workflow", value: "Git Team PRs" },
+            { label: "Security", value: "RBAC + JWT" },
+          ],
+        },
         git: "https://github.com/lebao2612/Web_Project",
       },
       {
@@ -723,6 +938,23 @@ const EN_STUDIO: StudioContent = {
           "Built tailored dashboard workflows for both patients and doctors.",
           "Implemented multi-criteria search, filtering, form validation, and REST integration.",
         ],
+        caseStudy: {
+          role: "Frontend Developer",
+          problem:
+            "Clinical appointment & patient records involve dense multi-field forms where weak validation or cluttered filtering directly slows down care workflows.",
+          solution:
+            "Built distinct Doctor and Patient dashboard views with fast multi-criteria filtering, structured SCSS design tokens, and strict client-side form validation.",
+          architecture: [
+            "Role-separated UI views tailored for Doctor Schedules vs. Patient Records.",
+            "Modular SCSS architecture keeping dense data tables crisp and readable.",
+            "Reusable validation helpers guarding every REST form submission.",
+          ],
+          impact: [
+            { label: "Portals", value: "Doctor & Patient" },
+            { label: "Data Entry", value: "Strict Validation" },
+            { label: "Discovery", value: "Multi-Filter UI" },
+          ],
+        },
         git: "https://github.com/lebao2612/medical-system",
       },
       {
@@ -744,6 +976,23 @@ const EN_STUDIO: StudioContent = {
           "Experimenting with 60FPS input loops, particle effects, and procedural Web Audio.",
           "Designed to grow into a full arcade collection inside the Achievements Vault.",
         ],
+        caseStudy: {
+          role: "Creative & Game Developer",
+          problem:
+            "Delivering zero-install 60FPS browser games with tactile physics, particle feedback, and instant audio latency without bloated asset downloads.",
+          solution:
+            "Prototyping a fixed-timestep engine decoupled from React renders, powered by HTML5 Canvas / Three.js and zero-asset Web Audio synthesis.",
+          architecture: [
+            "Fixed-timestep simulation ensuring consistent physics across 60Hz–144Hz monitors.",
+            "Procedural Web Audio SFX for zero-latency gameplay feedback.",
+            "Extensible arcade registry designed to plug straight into the Achievements Vault.",
+          ],
+          impact: [
+            { label: "Target", value: "60FPS Native Web" },
+            { label: "Audio", value: "Zero-Asset SFX" },
+            { label: "Status", value: "Active R&D" },
+          ],
+        },
       },
     ],
   },

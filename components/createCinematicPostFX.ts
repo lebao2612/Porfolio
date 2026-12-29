@@ -149,8 +149,8 @@ export function createCinematicPostFX(params: {
   const bloomVScene = new THREE.Scene();
   bloomVScene.add(new THREE.Mesh(quadGeo, bloomVMat));
 
-  // --- PASS C: Optical Depth-of-Field Bokeh + Foreground FXAA + Bloom Composite + ACES Filmic + Vignette ---
-  const tapCount = isSoftwareWebGL ? 16 : 28;
+  // --- PASS C: Crisp f/5.6 Optical Depth Softness + Full-Frame FXAA + Bloom Composite + ACES Filmic ---
+  const tapCount = isSoftwareWebGL ? 8 : 16;
 
   const finalUniforms = {
     tColor: { value: sceneTarget.texture },
@@ -160,9 +160,9 @@ export function createCinematicPostFX(params: {
     uCameraNear: { value: 0.1 },
     uCameraFar: { value: 80.0 },
     uFocusDist: { value: 6.15 },
-    uFocusRange: { value: 1.75 },
-    uMaxBlurPx: { value: isSoftwareWebGL ? 3.8 : 7.6 },
-    uExposure: { value: 1.02 },
+    uFocusRange: { value: 2.45 },
+    uMaxBlurPx: { value: isSoftwareWebGL ? 0.75 : 1.55 },
+    uExposure: { value: 1.09 },
     uTime: { value: 0 },
   };
 
@@ -194,10 +194,10 @@ export function createCinematicPostFX(params: {
                max(uCameraFar + uCameraNear - zNdc * (uCameraFar - uCameraNear), 0.0001);
       }
 
-      // Background-only cinematic Circle of Confusion (0 = razor-sharp desk/hands, 1 = creamy f/1.8 bokeh)
+      // Natural f/5.6 architectural depth softness (0 = razor-sharp desk/hands, subtle crisp softness on far room)
       float computeCoC(float linearZ) {
         float farStart = uFocusDist + uFocusRange;
-        float farFull = farStart + 3.2;
+        float farFull = farStart + 4.8;
         return smoothstep(farStart, farFull, linearZ);
       }
 
@@ -261,13 +261,11 @@ export function createCinematicPostFX(params: {
         float centerZ = linearizeDepth(texture2D(tDepth, vUv).r);
         float centerCoC = computeCoC(centerZ);
 
-        // Sharp foreground gets silky sub-pixel FXAA; out-of-focus background gets creamy optical bokeh!
-        vec3 color;
-        if (centerCoC < 0.06) {
-          color = sampleForegroundFXAA(vUv, texel);
-        } else {
-          vec3 centerCol = texture2D(tColor, vUv).rgb;
-          vec3 bokehAcc = centerCol;
+        // Full-frame luma FXAA keeps both sharp foreground & crisp architectural background edges alias-free!
+        vec3 baseColor = sampleForegroundFXAA(vUv, texel);
+        vec3 color = baseColor;
+        if (centerCoC >= 0.08 && uMaxBlurPx > 0.2) {
+          vec3 bokehAcc = baseColor;
           float weightAcc = 1.0;
 
           float radiusPx = centerCoC * uMaxBlurPx;
@@ -284,13 +282,12 @@ export function createCinematicPostFX(params: {
             float sZ = linearizeDepth(texture2D(tDepth, sampleUv).r);
             float sCoC = computeCoC(sZ);
 
-            // Strict foreground protection prevents sharp desk items from smearing into the bokeh
+            // Strict foreground protection prevents sharp desk items from bleeding into background depth
             float bgGate = smoothstep(0.08, 0.30, sCoC);
             if (bgGate > 0.001) {
               vec3 sCol = texture2D(tColor, sampleUv).rgb;
-              // Gentle highlight weighting creates soft glowing bokeh orbs on lights without speckle artifacts
               float luma = dot(sCol, vec3(0.299, 0.587, 0.114));
-              float highlightW = 1.0 + smoothstep(0.65, 2.0, luma) * 0.75;
+              float highlightW = 1.0 + smoothstep(0.75, 2.2, luma) * 0.40;
               float w = bgGate * highlightW;
               bokehAcc += sCol * w;
               weightAcc += w;
@@ -301,25 +298,25 @@ export function createCinematicPostFX(params: {
 
         // 2. Composite silky half-res separable Gaussian warm halation bloom (100% noise-free!)
         vec3 bloom = texture2D(tBloom, vUv).rgb;
-        color += bloom * 0.44;
+        color += bloom * 0.38;
 
-        // 3. Subtle Atmospheric Midnight Depth Haze (recedes background into velvety dark air)
-        float depthHaze = smoothstep(8.2, 18.0, centerZ) * 0.24;
-        color = mix(color, vec3(0.018, 0.022, 0.036), depthHaze);
+        // 3. Very subtle Atmospheric Midnight Depth Haze (adds room depth without muddying background detail)
+        float depthHaze = smoothstep(9.5, 20.0, centerZ) * 0.09;
+        color = mix(color, vec3(0.020, 0.022, 0.032), depthHaze);
 
-        // 4. ACES Filmic Tone Mapping + Subtle Cinema Warm/Cool Color Balance
+        // 4. ACES Filmic Tone Mapping + Warm Vintage Atelier Color Balance
         color *= uExposure;
         color = acesFilmic(color);
 
         float lum = dot(color, vec3(0.299, 0.587, 0.114));
-        vec3 shadowTint = vec3(0.95, 0.97, 1.04);
-        vec3 highlightTint = vec3(1.03, 0.99, 0.94);
+        vec3 shadowTint = vec3(0.96, 0.97, 1.02);
+        vec3 highlightTint = vec3(1.04, 0.99, 0.93);
         color *= mix(shadowTint, highlightTint, smoothstep(0.14, 0.74, lum));
 
-        // 5. 35mm Cinema Lens Vignette (draws the viewer's eye gently onto the desk workspace)
-        vec2 centered = (vUv - 0.5) * vec2(1.10, 1.06);
-        float vig = 1.0 - smoothstep(0.36, 0.98, dot(centered, centered));
-        color *= mix(0.62, 1.0, vig);
+        // 5. 35mm Cinema Lens Vignette (gentle framing without crushing the bookcases)
+        vec2 centered = (vUv - 0.5) * vec2(1.08, 1.04);
+        float vig = 1.0 - smoothstep(0.40, 1.02, dot(centered, centered));
+        color *= mix(0.68, 1.0, vig);
 
         // 6. Linear -> sRGB encoding FIRST, then ultra-fine post-gamma film grain (zero dark-shadow speckling!)
         color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));

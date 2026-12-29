@@ -29,6 +29,31 @@ test('3D Studio Hub (PBR models, Achievements, Journey & Notes, and Book entry)'
   await expect(page.locator('[data-testid="studio-3d-hub"]')).toContainText('PBR · Three.js', { timeout: 25000 });
   await page.waitForTimeout(800);
 
+  // Verify Desk Lamp toggle switches cleanly (Midnight Rain Mode <-> Warm Edison Mode)
+  const lampBtn = page.locator('[data-testid="desk-lamp-toggle"]');
+  await expect(lampBtn).toBeVisible();
+  await expect(lampBtn).toHaveAttribute('aria-pressed', 'true');
+  await lampBtn.click();
+  await expect(lampBtn).toHaveAttribute('aria-pressed', 'false');
+  await lampBtn.click();
+  await expect(lampBtn).toHaveAttribute('aria-pressed', 'true');
+
+  // Verify Quick Contact & CV Modal opens cleanly from HUD/Portrait trigger & closes via button
+  await page.locator('[data-testid="hub-contact-btn"]').click();
+  await expect(page.locator('[data-testid="contact-card-modal"]')).toBeVisible();
+  await page.locator('[data-testid="contact-copy-email"]').click();
+  await page.locator('[data-testid="contact-modal-close"]').click();
+  await expect(page.locator('[data-testid="contact-card-modal"]')).toBeHidden();
+
+  // Verify Global Ctrl+K Studio Command Palette opens from 3D Hub & closes on Escape
+  await page.keyboard.press('Control+k');
+  const studioPalette = page.locator('[data-testid="studio-command-palette"]');
+  await expect(studioPalette).toBeVisible();
+  await studioPalette.locator('input[type="text"]').fill('SayReal');
+  await expect(studioPalette).toContainText('SayReal');
+  await page.keyboard.press('Escape');
+  await expect(studioPalette).toBeHidden();
+
   // Verify Rain sound button toggles cleanly without runtime/WebAudio errors
   const rainBtn = page.locator('[data-testid="rain-sound-toggle"]');
   await expect(rainBtn).toBeVisible();
@@ -38,12 +63,26 @@ test('3D Studio Hub (PBR models, Achievements, Journey & Notes, and Book entry)'
   await rainBtn.click();
   await expect(rainBtn).toHaveAttribute('aria-pressed', 'false');
 
+  // Verify Lo-fi Piano ambient synthesizer toggles cleanly without runtime/WebAudio errors
+  const lofiBtn = page.locator('[data-testid="lofi-sound-toggle"]');
+  await expect(lofiBtn).toBeVisible();
+  await expect(lofiBtn).toHaveAttribute('aria-pressed', 'false');
+  await lofiBtn.click();
+  await expect(lofiBtn).toHaveAttribute('aria-pressed', 'true');
+  await lofiBtn.click();
+  await expect(lofiBtn).toHaveAttribute('aria-pressed', 'false');
+
   await page.screenshot({ path: 'test-results/e2e/00-studio-3d-hub.png' });
 
-  // 0a. Open OBJ1 (Achievements) and verify category filters (All / Website / Landing / Game)
+  // 0a. Open OBJ1 (Achievements), inspect Engineering Case Study modal, and verify category filters
   await page.locator('[data-testid="hub-object-achievements"]').click();
   await expect(page.locator('[data-testid="achievements-view"]')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('[data-testid="achievement-card-e-community"]')).toBeVisible();
+  await page.locator('[data-testid="achievement-detail-btn-e-community"]').click();
+  await expect(page.locator('[data-testid="achievement-case-study-modal"]')).toBeVisible();
+  await expect(page.locator('[data-testid="achievement-case-study-modal"]')).toContainText('Socket.io + WebRTC');
+  await page.locator('[data-testid="case-study-close-btn"]').click();
+  await expect(page.locator('[data-testid="achievement-case-study-modal"]')).toBeHidden();
   await page.screenshot({ path: 'test-results/e2e/00b-achievements-view.png' });
 
   await page.locator('[data-testid="achievement-cat-game"]').click();

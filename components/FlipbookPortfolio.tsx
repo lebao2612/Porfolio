@@ -92,12 +92,14 @@ interface FlipbookPortfolioProps {
   onBackToHub?: () => void;
   externalLocale?: Locale;
   onLocaleChange?: (locale: Locale) => void;
+  initialReaderMode?: boolean;
 }
 
 export default function FlipbookPortfolio({
   onBackToHub,
   externalLocale,
   onLocaleChange,
+  initialReaderMode = false,
 }: FlipbookPortfolioProps = {}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const pageFlipRef = useRef<PageFlip | null>(null);
@@ -110,7 +112,7 @@ export default function FlipbookPortfolio({
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [orientation, setOrientation] = useState<"portrait" | "landscape">("landscape");
   const [bookRect, setBookRect] = useState<PageRect | null>(null);
-  const [readerMode, setReaderMode] = useState(false);
+  const [readerMode, setReaderMode] = useState(initialReaderMode);
   const [locale, setLocaleState] = useState<Locale>(externalLocale ?? "en");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [urlHydrated, setUrlHydrated] = useState(false);
