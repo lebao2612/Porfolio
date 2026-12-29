@@ -99,9 +99,9 @@ export function createCinematicPostFX(params: {
       vec3 extractBright(vec2 uv) {
         vec3 c = texture2D(tInput, clamp(uv, 0.001, 0.999)).rgb;
         float luma = dot(c, vec3(0.299, 0.587, 0.114));
-        // Soft knee threshold extracts Edison bulbs, lantern & golden glints cleanly without harsh cutoff
-        float knee = smoothstep(0.62, 1.38, luma);
-        return min(c, vec3(3.2)) * knee;
+        // Soft knee threshold extracts only true filament cores & metallic gold glints without glowing orange fog
+        float knee = smoothstep(0.78, 1.58, luma);
+        return min(c, vec3(2.8)) * knee;
       }
 
       void main() {
@@ -162,7 +162,7 @@ export function createCinematicPostFX(params: {
     uFocusDist: { value: 6.15 },
     uFocusRange: { value: 2.45 },
     uMaxBlurPx: { value: isSoftwareWebGL ? 0.75 : 1.55 },
-    uExposure: { value: 1.09 },
+    uExposure: { value: 0.90 },
     uTime: { value: 0 },
   };
 
@@ -296,27 +296,31 @@ export function createCinematicPostFX(params: {
           color = bokehAcc / max(weightAcc, 1.0);
         }
 
-        // 2. Composite silky half-res separable Gaussian warm halation bloom (100% noise-free!)
+        // 2. Composite restrained silky separable Gaussian bloom (clean filaments, zero HUD glare!)
         vec3 bloom = texture2D(tBloom, vUv).rgb;
-        color += bloom * 0.38;
+        color += bloom * 0.28;
 
-        // 3. Very subtle Atmospheric Midnight Depth Haze (adds room depth without muddying background detail)
-        float depthHaze = smoothstep(9.5, 20.0, centerZ) * 0.09;
-        color = mix(color, vec3(0.020, 0.022, 0.032), depthHaze);
+        // 3. Cool Moonlit Nocturnal Atmospheric Depth Haze (links the misty intro into the deep study recesses)
+        float depthHaze = smoothstep(8.6, 18.5, centerZ) * 0.14;
+        color = mix(color, vec3(0.020, 0.027, 0.044), depthHaze);
 
-        // 4. ACES Filmic Tone Mapping + Warm Vintage Atelier Color Balance
+        // 4. ACES Filmic Tone Mapping + Moonlit Antique Dark-Academia 35mm Film Grading
         color *= uExposure;
         color = acesFilmic(color);
 
+        // Gentle 16% vintage film desaturation removes oversaturated orange/red cast immediately
         float lum = dot(color, vec3(0.299, 0.587, 0.114));
-        vec3 shadowTint = vec3(0.96, 0.97, 1.02);
-        vec3 highlightTint = vec3(1.04, 0.99, 0.93);
-        color *= mix(shadowTint, highlightTint, smoothstep(0.14, 0.74, lum));
+        color = mix(vec3(lum), color, 0.84);
 
-        // 5. 35mm Cinema Lens Vignette (gentle framing without crushing the bookcases)
-        vec2 centered = (vUv - 0.5) * vec2(1.08, 1.04);
-        float vig = 1.0 - smoothstep(0.40, 1.02, dot(centered, centered));
-        color *= mix(0.68, 1.0, vig);
+        // Split-tone: cool midnight-slate shadows vs pale antique champagne highlights
+        vec3 shadowTint = vec3(0.88, 0.93, 1.06);
+        vec3 highlightTint = vec3(1.01, 0.98, 0.92);
+        color *= mix(shadowTint, highlightTint, smoothstep(0.12, 0.72, lum));
+
+        // 5. Dramatic Chiaroscuro 35mm Lens Vignette (pulls eyes onto desk artifacts while darkening room edges)
+        vec2 centered = (vUv - 0.5) * vec2(1.12, 1.06);
+        float vig = 1.0 - smoothstep(0.32, 0.96, dot(centered, centered));
+        color *= mix(0.56, 1.0, vig);
 
         // 6. Linear -> sRGB encoding FIRST, then ultra-fine post-gamma film grain (zero dark-shadow speckling!)
         color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));

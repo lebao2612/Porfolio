@@ -250,40 +250,70 @@ body {
   }
 }
 
-.atelier-mist-left {
-  background:
-    radial-gradient(ellipse 68% 58% at 32% 44%, rgba(164, 180, 212, 0.22) 0%, rgba(76, 92, 130, 0.12) 42%, transparent 74%),
-    radial-gradient(ellipse 52% 48% at 22% 72%, rgba(212, 176, 117, 0.12) 0%, transparent 68%),
-    radial-gradient(ellipse 62% 54% at 45% 24%, rgba(129, 140, 248, 0.14) 0%, transparent 70%);
-  filter: blur(34px);
+@keyframes atelierCloudFloatA {
+  0% {
+    transform: translate3d(-3%, -2%, 0) scale(1.06) rotate(-6deg);
+  }
+  50% {
+    transform: translate3d(5%, 3%, 0) scale(1.16) rotate(4deg);
+  }
+  100% {
+    transform: translate3d(-3%, -2%, 0) scale(1.06) rotate(-6deg);
+  }
 }
 
-.atelier-mist-right {
-  background:
-    radial-gradient(ellipse 66% 56% at 68% 52%, rgba(176, 190, 222, 0.20) 0%, rgba(72, 86, 122, 0.11) 44%, transparent 74%),
-    radial-gradient(ellipse 54% 44% at 76% 28%, rgba(212, 176, 117, 0.13) 0%, transparent 68%),
-    radial-gradient(ellipse 58% 52% at 54% 78%, rgba(99, 102, 241, 0.13) 0%, transparent 72%);
-  filter: blur(36px);
+@keyframes atelierCloudFloatB {
+  0% {
+    transform: translate3d(4%, 2%, 0) scale(1.12) rotate(12deg);
+  }
+  50% {
+    transform: translate3d(-5%, -4%, 0) scale(1.22) rotate(22deg);
+  }
+  100% {
+    transform: translate3d(4%, 2%, 0) scale(1.12) rotate(12deg);
+  }
 }
 
-.atelier-mist-core {
-  background: radial-gradient(
-    ellipse 62% 56% at 50% 50%,
-    rgba(212, 176, 117, 0.16) 0%,
-    rgba(110, 128, 178, 0.10) 46%,
-    transparent 74%
-  );
-  filter: blur(28px);
-  animation: atelierMistDriftA 9s ease-in-out infinite;
+@keyframes atelierCloudFloatC {
+  0% {
+    transform: translate3d(-4%, 3%, 0) scale(1.04) rotate(165deg);
+  }
+  50% {
+    transform: translate3d(4%, -3%, 0) scale(1.14) rotate(178deg);
+  }
+  100% {
+    transform: translate3d(-4%, 3%, 0) scale(1.04) rotate(165deg);
+  }
 }
 
-.atelier-mist-drift {
-  background:
-    radial-gradient(ellipse 42% 32% at 28% 58%, rgba(203, 213, 225, 0.14) 0%, transparent 72%),
-    radial-gradient(ellipse 46% 34% at 72% 44%, rgba(226, 232, 240, 0.13) 0%, transparent 72%),
-    radial-gradient(ellipse 38% 30% at 52% 66%, rgba(229, 201, 148, 0.10) 0%, transparent 70%);
-  filter: blur(26px);
-  animation: atelierMistDriftB 11s ease-in-out infinite;
+.atelier-cloud-plume-a {
+  animation: atelierCloudFloatA 16s ease-in-out infinite;
+  will-change: transform;
+}
+
+.atelier-cloud-plume-b {
+  animation: atelierCloudFloatB 19s ease-in-out infinite;
+  will-change: transform;
+}
+
+.atelier-cloud-plume-c {
+  animation: atelierCloudFloatC 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.atelier-cloud-plume-d {
+  animation: atelierCloudFloatC 17s ease-in-out infinite reverse;
+  will-change: transform;
+}
+
+.atelier-cloud-plume-e {
+  animation: atelierCloudFloatA 21s ease-in-out infinite reverse;
+  will-change: transform;
+}
+
+.atelier-cloud-plume-f {
+  animation: atelierCloudFloatB 15s ease-in-out infinite reverse;
+  will-change: transform;
 }
 
 .atelier-compass-outer {

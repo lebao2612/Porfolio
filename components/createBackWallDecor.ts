@@ -169,9 +169,9 @@ function createWarmShelfWashTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext("2d")!;
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "rgba(255, 162, 66, 0.70)");
-  grad.addColorStop(0.24, "rgba(218, 114, 30, 0.32)");
-  grad.addColorStop(0.62, "rgba(130, 58, 14, 0.09)");
+  grad.addColorStop(0, "rgba(232, 198, 138, 0.44)");
+  grad.addColorStop(0.24, "rgba(178, 136, 80, 0.18)");
+  grad.addColorStop(0.62, "rgba(96, 68, 38, 0.05)");
   grad.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
@@ -250,7 +250,7 @@ export function createCenterWallDecor(options?: {
     envMapIntensity: 0.55,
   });
   const ledStripMat = new THREE.MeshBasicMaterial({
-    color: 0xd88836,
+    color: 0xb89660,
   });
 
   const scaleHorizontalWoodBox = (
@@ -322,15 +322,15 @@ export function createCenterWallDecor(options?: {
     led.position.set(0, -0.05, -depth * 0.30);
     shelfGroup.add(led);
 
-    // Soft moody amber downward brick-wall light wash (restrained so real 3D raking lights sculpt the masonry)
+    // Subtle antique candlelight downward wash
     const wash = new THREE.Mesh(
-      new THREE.PlaneGeometry(width + 0.42, 0.95),
+      new THREE.PlaneGeometry(width + 0.38, 0.88),
       new THREE.MeshBasicMaterial({
         map: washTex,
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        opacity: 0.19,
+        opacity: 0.13,
       })
     );
     wash.position.set(0, -0.54, -depth * 0.5 + 0.015);
@@ -414,10 +414,10 @@ export function createCenterWallDecor(options?: {
   const lanternGlass = new THREE.Mesh(
     new THREE.CylinderGeometry(0.088, 0.092, 0.27, 20),
     new THREE.MeshStandardMaterial({
-      color: 0xffba66,
-      emissive: new THREE.Color(0xff841c),
-      emissiveIntensity: 1.85,
-      roughness: 0.22,
+      color: 0xf2d29b,
+      emissive: new THREE.Color(0xdba252),
+      emissiveIntensity: 1.25,
+      roughness: 0.24,
       metalness: 0.1,
       transparent: true,
       opacity: 0.56,
@@ -544,13 +544,13 @@ export function createCenterWallDecor(options?: {
   group.add(dadoCap);
 
   const sconceWash = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.7, 1.25),
+    new THREE.PlaneGeometry(2.5, 1.15),
     new THREE.MeshBasicMaterial({
       map: washTex,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      opacity: 0.18,
+      opacity: 0.13,
     })
   );
   sconceWash.position.set(0, upperY + 0.38, 0.015);

@@ -43,9 +43,10 @@ function createBookcaseWashTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext("2d")!;
 
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "rgba(255, 162, 68, 0.72)");
-  grad.addColorStop(0.22, "rgba(218, 114, 30, 0.34)");
-  grad.addColorStop(0.62, "rgba(128, 56, 14, 0.10)");
+  // Restrained pale antique candlelight (champagne-gold, zero bright orange flood!)
+  grad.addColorStop(0, "rgba(232, 198, 138, 0.46)");
+  grad.addColorStop(0.24, "rgba(182, 138, 82, 0.20)");
+  grad.addColorStop(0.62, "rgba(96, 68, 38, 0.05)");
   grad.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
@@ -70,10 +71,10 @@ function createPendantHaloTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext("2d")!;
   const g = ctx.createRadialGradient(64, 64, 3, 64, 64, 62);
-  g.addColorStop(0, "rgba(255, 232, 184, 0.92)");
-  g.addColorStop(0.28, "rgba(255, 166, 68, 0.40)");
-  g.addColorStop(0.65, "rgba(210, 108, 28, 0.10)");
-  g.addColorStop(1, "rgba(255, 120, 20, 0)");
+  g.addColorStop(0, "rgba(246, 224, 178, 0.78)");
+  g.addColorStop(0.30, "rgba(214, 168, 98, 0.28)");
+  g.addColorStop(0.65, "rgba(148, 104, 52, 0.07)");
+  g.addColorStop(1, "rgba(120, 82, 36, 0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(canvas);
@@ -91,13 +92,42 @@ function createRadialWallGlowTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext("2d")!;
   const g = ctx.createRadialGradient(128, 128, 4, 128, 128, 124);
-  g.addColorStop(0, "rgba(255, 186, 94, 0.62)");
-  g.addColorStop(0.26, "rgba(232, 132, 42, 0.30)");
-  g.addColorStop(0.58, "rgba(150, 68, 18, 0.08)");
-  g.addColorStop(0.85, "rgba(80, 32, 8, 0.015)");
+  g.addColorStop(0, "rgba(235, 198, 134, 0.44)");
+  g.addColorStop(0.28, "rgba(186, 138, 76, 0.20)");
+  g.addColorStop(0.60, "rgba(108, 72, 34, 0.05)");
+  g.addColorStop(0.86, "rgba(62, 40, 18, 0.01)");
   g.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Soft nocturnal silver-slate mist veil texture that lingers delicately inside the deep room
+ * recesses, bridging the billowing mist loading curtain into the 3D Midnight Atelier space.
+ */
+function createIndoorMistTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d")!;
+  const puffs = [
+    [128, 128, 112, 0.34],
+    [82, 138, 78, 0.24],
+    [174, 118, 82, 0.22],
+    [118, 92, 68, 0.18],
+    [146, 156, 72, 0.18],
+  ] as const;
+  for (const [cx, cy, rad, alpha] of puffs) {
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+    g.addColorStop(0, `rgba(188, 206, 232, ${alpha})`);
+    g.addColorStop(0.45, `rgba(142, 164, 198, ${alpha * 0.42})`);
+    g.addColorStop(1, "rgba(110, 132, 168, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -615,11 +645,12 @@ export function createAtelierRoom(params: {
     envMapIntensity: 0.20,
   });
 
-  const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xe69842 });
+  const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xbfa06a });
   const shelfWashTex = createBookcaseWashTexture();
   const pendantHaloTex = createPendantHaloTexture();
   const radialWallGlowTex = createRadialWallGlowTexture();
-  textures.push(shelfWashTex, pendantHaloTex, radialWallGlowTex);
+  const indoorMistTex = createIndoorMistTexture();
+  textures.push(shelfWashTex, pendantHaloTex, radialWallGlowTex, indoorMistTex);
 
   // =========================================================================
   // 1. ORTHOGONAL 90-DEGREE ROOM SHELL (Back Wall, Right Wall, Floor, Ceiling)
@@ -989,7 +1020,7 @@ export function createAtelierRoom(params: {
             transparent: true,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
-            opacity: 0.24,
+            opacity: 0.16,
           })
         );
         wash.position.set(0, sy - 0.082 - bayH * 0.5, CASE_Z_BACK + 0.055);
@@ -1010,7 +1041,7 @@ export function createAtelierRoom(params: {
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        opacity: 0.20,
+        opacity: 0.13,
       })
     );
     topWash.position.set(0, crownBot - topBayH * 0.5, CASE_Z_BACK + 0.055);
@@ -1041,9 +1072,8 @@ export function createAtelierRoom(params: {
   centerDecor.group.position.set(0, 0, BACK_Z + 0.02);
   group.add(centerDecor.group);
 
-  // Real localized 3D warm PointLight right beneath the center brass picture-light bar
-  // Rakes downward across the aged brick normal map, blueprint frame & leather books for true 3D masonry relief!
-  const centerPictureLight = new THREE.PointLight(0xffa64a, 3.3, 5.2, 1.72);
+  // Intimate antique-candlelight PointLight beneath the center brass picture bar (sculpts blueprint & brick without flooding)
+  const centerPictureLight = new THREE.PointLight(0xeac88e, 1.95, 4.2, 1.85);
   centerPictureLight.position.set(0, 2.94, BACK_Z + 0.44);
   group.add(centerPictureLight);
 
@@ -1061,30 +1091,50 @@ export function createAtelierRoom(params: {
   const pendantHalo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: pendantHaloTex,
-      color: 0xffaa44,
+      color: 0xe6c182,
       transparent: true,
-      opacity: 0.46,
+      opacity: 0.22,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   );
   pendantHalo.position.set(pendantX, pendantTargetBottomY + 0.05, pendantZ);
-  pendantHalo.scale.set(0.76, 0.76, 1);
+  pendantHalo.scale.set(0.56, 0.56, 1);
   group.add(pendantHalo);
 
-  // Localized warm incandescent PointLight seated just under the industrial hanging shade
-  const pendantPointLight = new THREE.PointLight(0xff9c3c, 4.8, 7.2, 1.68);
+  // Restrained warm antique pendant glow (illuminates right bookcase gently without blowing out HUD pill behind it)
+  const pendantPointLight = new THREE.PointLight(0xe8c488, 2.25, 5.6, 1.82);
   pendantPointLight.position.set(pendantX, pendantTargetBottomY - 0.14, pendantZ + 0.35);
   group.add(pendantPointLight);
 
-  // Localized warm grazing lights inside both bookcases so weathered wood grain, cracks, plank joints & book spines read crisply in 3D
-  const leftShelfGlowLight = new THREE.PointLight(0xffa44a, 3.6, 6.2, 1.65);
-  leftShelfGlowLight.position.set(LEFT_CASE_X + 0.12, 2.38, -3.05);
+  // Subtle intimate antique pools grazing both weathered-timber bookcases (deep chiaroscuro corners!)
+  const leftShelfGlowLight = new THREE.PointLight(0xe6c388, 1.75, 4.8, 1.85);
+  leftShelfGlowLight.position.set(LEFT_CASE_X + 0.12, 2.32, -3.08);
   group.add(leftShelfGlowLight);
 
-  const rightShelfLowerLight = new THREE.PointLight(0xffa44a, 3.1, 5.8, 1.68);
-  rightShelfLowerLight.position.set(RIGHT_CASE_X - 0.12, 1.92, -3.05);
+  const rightShelfLowerLight = new THREE.PointLight(0xe6c388, 1.45, 4.6, 1.88);
+  rightShelfLowerLight.position.set(RIGHT_CASE_X - 0.12, 1.88, -3.08);
   group.add(rightShelfLowerLight);
+
+  // Delicate lingering nocturnal indoor mist wisps drifting softly in the deep room air
+  const indoorMistSpecs = [
+    { x: -3.6, y: 1.55, z: -2.85, w: 4.8, h: 2.8, baseOpacity: 0.075, phase: 0.0 },
+    { x: 0.15, y: 1.15, z: -3.15, w: 5.4, h: 2.5, baseOpacity: 0.060, phase: 2.1 },
+    { x: 3.4, y: 1.65, z: -2.90, w: 4.6, h: 2.7, baseOpacity: 0.065, phase: 4.3 },
+  ];
+  const indoorMistPlanes = indoorMistSpecs.map((spec) => {
+    const mat = new THREE.MeshBasicMaterial({
+      map: indoorMistTex,
+      transparent: true,
+      opacity: spec.baseOpacity,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.w, spec.h), mat);
+    mesh.position.set(spec.x, spec.y, spec.z);
+    group.add(mesh);
+    return { mesh, mat, spec };
+  });
 
   // Real 3D Industrial Wall Sconce mounted flush on the right brick wall (visible when dragging right)
   const sconceZ = -1.25;
@@ -1095,20 +1145,20 @@ export function createAtelierRoom(params: {
   sconceAnchor.rotation.y = -Math.PI / 2;
   group.add(sconceAnchor);
 
-  // Real localized warm PointLight seated cleanly beneath the open black bell shade illuminating real 3D brick relief
-  const sconcePointLight = new THREE.PointLight(0xff9a38, 3.4, 5.6, 1.80);
+  // Real localized antique candlelight beneath the right wall sconce
+  const sconcePointLight = new THREE.PointLight(0xe8c286, 2.05, 4.9, 1.88);
   sconcePointLight.position.set(RIGHT_X - 0.50, sconceY - 0.14, sconceZ);
   group.add(sconcePointLight);
 
   // Pure smooth circular radial wall glow (fades smoothly to 0 well before quad edges — zero square cut!)
   const rSconceRadialGlow = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, 3.2),
+    new THREE.PlaneGeometry(2.8, 2.8),
     new THREE.MeshBasicMaterial({
       map: radialWallGlowTex,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      opacity: 0.40,
+      opacity: 0.26,
     })
   );
   rSconceRadialGlow.rotation.y = -Math.PI / 2;
@@ -1118,9 +1168,9 @@ export function createAtelierRoom(params: {
   const sconceHalo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: pendantHaloTex,
-      color: 0xffaa44,
+      color: 0xe6c182,
       transparent: true,
-      opacity: 0.44,
+      opacity: 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
@@ -1180,20 +1230,27 @@ export function createAtelierRoom(params: {
     { position: new THREE.Vector3(RIGHT_CASE_X + 0.72, SHELF_YS[3], propZ + 0.02), rotationY: -1.2, targetSize: 0.48 },
   ];
 
-  const baseBrickColor = new THREE.Color(0x6b5244);
-  const stormBrickColor = new THREE.Color(0x88a4cc);
+  const baseBrickColor = new THREE.Color(0x5a4c44);
+  const stormBrickColor = new THREE.Color(0x88a8d4);
 
   const updateAtmosphere = (elapsedSec: number, lightningFlash: number) => {
-    // Gentle organic incandescent breathing on both real industrial lamps & center picture light
-    const flicker = 0.95 + Math.sin(elapsedSec * 7.2) * 0.025 + Math.sin(elapsedSec * 15.8) * 0.015;
-    pendantHalo.material.opacity = 0.50 * flicker;
-    pendantPointLight.intensity = 4.8 * flicker;
-    sconceHalo.material.opacity = 0.42 * flicker;
-    sconcePointLight.intensity = 3.4 * flicker;
-    centerPictureLight.intensity = 3.3 * (0.98 + Math.sin(elapsedSec * 4.1) * 0.02);
+    // Gentle organic antique candlelight breathing on both industrial lamps & center picture light
+    const flicker = 0.96 + Math.sin(elapsedSec * 6.4) * 0.02 + Math.sin(elapsedSec * 14.2) * 0.012;
+    pendantHalo.material.opacity = 0.22 * flicker;
+    pendantPointLight.intensity = 2.25 * flicker;
+    sconceHalo.material.opacity = 0.26 * flicker;
+    sconcePointLight.intensity = 2.05 * flicker;
+    centerPictureLight.intensity = 1.95 * (0.98 + Math.sin(elapsedSec * 3.8) * 0.02);
+
+    // Slow, hypnotic drift of indoor nocturnal mist wisps (brightens subtly during lightning flashes!)
+    for (const item of indoorMistPlanes) {
+      item.mesh.position.x = item.spec.x + Math.sin(elapsedSec * 0.16 + item.spec.phase) * 0.42;
+      item.mesh.position.y = item.spec.y + Math.cos(elapsedSec * 0.11 + item.spec.phase) * 0.12;
+      item.mat.opacity = item.spec.baseOpacity * (1.0 + lightningFlash * 1.15);
+    }
 
     // Dramatic cool blue-white storm illumination on the aged brick walls during lightning strikes
-    brickMat.color.lerpColors(baseBrickColor, stormBrickColor, lightningFlash * 0.55);
+    brickMat.color.lerpColors(baseBrickColor, stormBrickColor, lightningFlash * 0.58);
   };
 
   const attachCeilingPendant = (sourceModel: THREE.Object3D) => {
@@ -1217,17 +1274,17 @@ export function createAtelierRoom(params: {
         child.receiveShadow = false;
         const mName = child.material.name.toLowerCase();
         if (mName.includes("glass")) {
-          child.material.color.setHex(0xffe2ad);
-          child.material.emissive = new THREE.Color(0xff9c30);
-          child.material.emissiveIntensity = 2.8;
-          child.material.roughness = 0.16;
-          child.material.envMapIntensity = 0.7;
+          child.material.color.setHex(0xf2dcb0);
+          child.material.emissive = new THREE.Color(0xdba85c);
+          child.material.emissiveIntensity = 1.35;
+          child.material.roughness = 0.20;
+          child.material.envMapIntensity = 0.6;
           child.material.needsUpdate = true;
         } else {
-          // Authentic weathered metal hood with subtle warm emissive interior bounce
-          child.material.emissive = new THREE.Color(0xff962c);
-          child.material.emissiveIntensity = 0.72;
-          child.material.envMapIntensity = 0.55;
+          // Authentic weathered metal hood with restrained antique interior bounce
+          child.material.emissive = new THREE.Color(0xc9964e);
+          child.material.emissiveIntensity = 0.34;
+          child.material.envMapIntensity = 0.52;
           child.material.needsUpdate = true;
         }
       }

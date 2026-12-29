@@ -1,5 +1,7 @@
 "use client";
 
+import { MIST_CLOUD_DATA_URI } from "./mistCloudDataUri";
+
 interface AtelierMistOverlayProps {
   visible: boolean;
   mode: "loading" | "transition";
@@ -11,11 +13,10 @@ interface AtelierMistOverlayProps {
 }
 
 /**
- * Atmospheric Midnight Atelier mist/smoke curtain & ornate rotating brass compass rose.
- * - `mode="loading"`: Full drifting cloud/smoke veil covering the 3D scene while PBR models load;
- *   when `visible` flips false, left & right mist banks part smoothly outward revealing the 3D desk.
- * - `mode="transition"`: Lighter ethereal mist + spinning brass compass swept in at the peak of the
- *   1st-person POV pickup animation right before entering Achievements / Journey / Flipbook.
+ * Volumetric billowing mist/cloud curtain & ornate rotating antique brass compass rose.
+ * Uses 6 GPU-composited overlapping volumetric smoke/cloud plumes (`/assets/mist-cloud.webp`, 48 KB)
+ * that roll & swirl across the screen while loading, then part dramatically left & right to reveal
+ * the 3D Midnight Atelier room.
  */
 export default function AtelierMistOverlay({
   visible,
@@ -28,6 +29,8 @@ export default function AtelierMistOverlay({
 }: AtelierMistOverlayProps) {
   const isLoading = mode === "loading";
 
+  const cloudBg = `url("${MIST_CLOUD_DATA_URI}")`;
+
   return (
     <div
       data-testid={testId}
@@ -36,7 +39,7 @@ export default function AtelierMistOverlay({
         isLoading ? "z-40 duration-700" : "z-30 duration-300"
       } ${visible ? "opacity-100" : "opacity-0"}`}
     >
-      {/* Deep midnight base veil */}
+      {/* Deep midnight atmospheric backdrop */}
       <div
         className={`absolute inset-0 transition-opacity duration-700 ${
           isLoading
@@ -45,34 +48,74 @@ export default function AtelierMistOverlay({
         }`}
       />
 
-      {/* Left drifting mist/smoke bank — parts outward to the left when revealing the room */}
+      {/* LEFT VOLUMETRIC CLOUD BANK (parts smoothly off to the left when loading finishes) */}
       <div
         aria-hidden="true"
-        className={`atelier-mist-left absolute -inset-y-16 -left-1/4 w-[82%] transition-transform duration-1000 ease-out ${
-          visible ? "translate-x-0 scale-100" : "-translate-x-28 scale-110"
+        className={`absolute inset-0 transition-transform duration-1000 ease-out ${
+          visible ? "translate-x-0 scale-100" : "-translate-x-40 scale-115"
         }`}
-      />
+      >
+        <div
+          className="atelier-cloud-plume-a absolute -left-[18%] -top-[16%] h-[92%] w-[74%] bg-contain bg-center bg-no-repeat"
+          style={{
+            backgroundImage: cloudBg,
+            opacity: isLoading ? 0.72 : 0.56,
+          }}
+        />
+        <div
+          className="atelier-cloud-plume-b absolute -bottom-[24%] -left-[10%] h-[96%] w-[78%] bg-contain bg-center bg-no-repeat"
+          style={{
+            backgroundImage: cloudBg,
+            opacity: isLoading ? 0.80 : 0.62,
+          }}
+        />
+        <div
+          className="atelier-cloud-plume-c absolute left-[12%] top-[14%] h-[78%] w-[60%] bg-contain bg-center bg-no-repeat"
+          style={{
+            backgroundImage: cloudBg,
+            opacity: isLoading ? 0.52 : 0.42,
+          }}
+        />
+      </div>
 
-      {/* Right drifting mist/smoke bank — parts outward to the right when revealing the room */}
+      {/* RIGHT VOLUMETRIC CLOUD BANK (parts smoothly off to the right when loading finishes) */}
       <div
         aria-hidden="true"
-        className={`atelier-mist-right absolute -inset-y-16 -right-1/4 w-[82%] transition-transform duration-1000 ease-out ${
-          visible ? "translate-x-0 scale-100" : "translate-x-28 scale-110"
+        className={`absolute inset-0 transition-transform duration-1000 ease-out ${
+          visible ? "translate-x-0 scale-100" : "translate-x-40 scale-115"
         }`}
-      />
+      >
+        <div
+          className="atelier-cloud-plume-d absolute -right-[16%] -top-[18%] h-[94%] w-[76%] bg-contain bg-center bg-no-repeat"
+          style={{
+            backgroundImage: cloudBg,
+            opacity: isLoading ? 0.74 : 0.58,
+          }}
+        />
+        <div
+          className="atelier-cloud-plume-e absolute -bottom-[22%] -right-[12%] h-[98%] w-[78%] bg-contain bg-center bg-no-repeat"
+          style={{
+            backgroundImage: cloudBg,
+            opacity: isLoading ? 0.78 : 0.60,
+          }}
+        />
+        <div
+          className="atelier-cloud-plume-f absolute right-[12%] top-[18%] h-[76%] w-[58%] bg-contain bg-center bg-no-repeat"
+          style={{
+            backgroundImage: cloudBg,
+            opacity: isLoading ? 0.50 : 0.40,
+          }}
+        />
+      </div>
 
-      {/* Center warm amber-gold atmospheric mist glow behind the compass */}
+      {/* Soft dark radial halo right behind the center compass & typography so white text pops over clouds */}
       <div
         aria-hidden="true"
-        className="atelier-mist-core absolute left-1/2 top-1/2 h-[420px] w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full"
-      />
-
-      {/* Foreground wispy rolling cloud veil */}
-      <div
-        aria-hidden="true"
-        className={`atelier-mist-drift absolute -inset-12 transition-opacity duration-700 ${
-          visible ? "opacity-85" : "opacity-0"
-        }`}
+        className="absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse 36% 42% at 50% 50%, rgba(5, 7, 15, 0.78) 0%, rgba(5, 7, 15, 0.34) 55%, rgba(5, 7, 15, 0.08) 100%)",
+        }}
       />
 
       {/* Center Antique Brass Compass Rose + Typography */}
@@ -89,13 +132,13 @@ export default function AtelierMistOverlay({
           {/* Ambient golden compass halo */}
           <div
             aria-hidden="true"
-            className="absolute inset-2 rounded-full bg-[radial-gradient(circle,rgba(229,201,148,0.28)_0%,rgba(212,176,117,0.08)_48%,transparent_74%)] blur-md"
+            className="absolute inset-1 rounded-full bg-[radial-gradient(circle,rgba(229,201,148,0.34)_0%,rgba(212,176,117,0.10)_52%,transparent_76%)] blur-md"
           />
 
           {/* Ornate Multi-Ring Rotating Antique Brass Compass SVG */}
           <svg
             viewBox="0 0 200 200"
-            className="h-full w-full drop-shadow-[0_0_24px_rgba(229,201,148,0.34)]"
+            className="h-full w-full drop-shadow-[0_0_28px_rgba(229,201,148,0.42)]"
             aria-hidden="true"
           >
             <defs>
@@ -120,9 +163,9 @@ export default function AtelierMistOverlay({
                 cx="100"
                 cy="100"
                 r="90"
-                fill="rgba(7, 10, 20, 0.72)"
+                fill="rgba(7, 10, 20, 0.84)"
                 stroke="url(#brassRim)"
-                strokeWidth="2.4"
+                strokeWidth="2.5"
               />
               <circle
                 cx="100"
@@ -130,11 +173,10 @@ export default function AtelierMistOverlay({
                 r="82"
                 fill="none"
                 stroke="#e5c994"
-                strokeOpacity="0.35"
+                strokeOpacity="0.38"
                 strokeWidth="1"
                 strokeDasharray="3 5"
               />
-              {/* 24 fine degree tick marks around the brass bezel */}
               {Array.from({ length: 24 }).map((_, i) => {
                 const deg = i * 15;
                 const isMajor = i % 6 === 0;
@@ -146,13 +188,12 @@ export default function AtelierMistOverlay({
                     x2="100"
                     y2={isMajor ? "23" : "20"}
                     stroke={isMajor ? "#f6dfb3" : "#d4b075"}
-                    strokeOpacity={isMajor ? "0.95" : "0.48"}
+                    strokeOpacity={isMajor ? "0.95" : "0.52"}
                     strokeWidth={isMajor ? "2" : "1"}
                     transform={`rotate(${deg} 100 100)`}
                   />
                 );
               })}
-              {/* Cardinal Letters */}
               <text x="100" y="36" textAnchor="middle" fill="#f7e2b5" fontSize="11" fontWeight="700" fontFamily="Georgia, serif">N</text>
               <text x="167" y="104" textAnchor="middle" fill="#d4b075" fontSize="9.5" fontWeight="600" fontFamily="Georgia, serif">E</text>
               <text x="100" y="172" textAnchor="middle" fill="#d4b075" fontSize="9.5" fontWeight="600" fontFamily="Georgia, serif">S</text>
@@ -167,7 +208,7 @@ export default function AtelierMistOverlay({
                 r="56"
                 fill="none"
                 stroke="#e5c994"
-                strokeOpacity="0.45"
+                strokeOpacity="0.48"
                 strokeWidth="1.2"
               />
               <circle
@@ -176,23 +217,22 @@ export default function AtelierMistOverlay({
                 r="44"
                 fill="none"
                 stroke="#818cf8"
-                strokeOpacity="0.32"
+                strokeOpacity="0.34"
                 strokeWidth="0.9"
                 strokeDasharray="2 4"
               />
-              {/* 8-point antique compass rose geometry */}
               <polygon
                 points="100,46 107,93 154,100 107,107 100,154 93,107 46,100 93,93"
-                fill="rgba(212, 176, 117, 0.14)"
+                fill="rgba(212, 176, 117, 0.16)"
                 stroke="#e5c994"
-                strokeOpacity="0.55"
+                strokeOpacity="0.58"
                 strokeWidth="1"
               />
               <polygon
                 points="100,62 104,96 138,100 104,104 100,138 96,104 62,100 96,96"
                 fill="none"
                 stroke="#f5dfb3"
-                strokeOpacity="0.4"
+                strokeOpacity="0.42"
                 strokeWidth="0.9"
                 transform="rotate(45 100 100)"
               />
@@ -208,11 +248,11 @@ export default function AtelierMistOverlay({
           </svg>
         </div>
 
-        <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.34em] text-[#e5c994]/90">
+        <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.34em] text-[#f4d89b] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
           {eyebrow}
         </p>
         <p
-          className={`mt-1.5 font-serif font-bold tracking-tight text-white ${
+          className={`mt-1.5 font-serif font-bold tracking-tight text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)] ${
             isLoading ? "text-xl sm:text-2xl" : "text-2xl sm:text-4xl"
           }`}
         >
@@ -221,14 +261,14 @@ export default function AtelierMistOverlay({
 
         {isLoading && typeof progressPct === "number" && (
           <>
-            <div className="mt-5 h-1 w-60 overflow-hidden rounded-full bg-white/12">
+            <div className="mt-5 h-1.5 w-60 overflow-hidden rounded-full bg-white/15 shadow-[0_2px_12px_rgba(0,0,0,0.6)]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#a67c37] via-[#e5c994] to-[#fff0c9] shadow-[0_0_12px_rgba(229,201,148,0.6)] transition-[width] duration-300 ease-out"
+                className="h-full rounded-full bg-gradient-to-r from-[#a67c37] via-[#e5c994] to-[#fff0c9] shadow-[0_0_12px_rgba(229,201,148,0.75)] transition-[width] duration-300 ease-out"
                 style={{ width: `${Math.min(100, Math.max(6, progressPct))}%` }}
               />
             </div>
             {statusText && (
-              <p className="mt-2.5 font-mono text-[11px] tracking-wide text-slate-300/85">
+              <p className="mt-2.5 font-mono text-[11px] tracking-wide text-slate-200 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
                 {statusText}
               </p>
             )}
