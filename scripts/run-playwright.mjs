@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 
@@ -32,12 +33,13 @@ function runPlaywright(baseURL) {
   });
 }
 
-function startNextDev(port) {
+function startNextServer(port, useProdStart) {
   const nextBin = path.resolve("node_modules/next/dist/bin/next");
+  const mode = useProdStart ? "start" : "dev";
   return new Promise((resolve, reject) => {
     const srv = spawn(
       process.execPath,
-      [nextBin, "dev", "--hostname", "127.0.0.1", "--port", String(port)],
+      [nextBin, mode, "--hostname", "127.0.0.1", "--port", String(port)],
       {
         stdio: ["ignore", "pipe", "pipe"],
         env: process.env,
@@ -49,7 +51,7 @@ function startNextDev(port) {
     const timer = setTimeout(() => {
       if (!ready) {
         srv.kill();
-        reject(new Error(`Timed out waiting for Next.js dev server on port ${port}.\n${stderrBuf}`));
+        reject(new Error(`Timed out waiting for Next.js ${mode} server on port ${port}.\n${stderrBuf}`));
       }
     }, 90_000);
 
@@ -68,7 +70,7 @@ function startNextDev(port) {
     srv.on("exit", (code) => {
       if (!ready) {
         clearTimeout(timer);
-        reject(new Error(`Next.js dev server exited early (code ${code}).\n${stderrBuf}`));
+        reject(new Error(`Next.js ${mode} server exited early (code ${code}).\n${stderrBuf}`));
       }
     });
   });
@@ -94,11 +96,15 @@ async function main() {
 
   const port = Number(process.env.PLAYWRIGHT_PORT) || (await findFreePort(3100));
   const baseURL = `http://127.0.0.1:${port}`;
-  console.log(`Starting Next.js dev server at ${baseURL}...`);
+  const hasProdBuild = fs.existsSync(path.resolve(".next/BUILD_ID"));
+  const useProdStart =
+    process.env.PLAYWRIGHT_USE_START === "1" ||
+    (process.env.CI === "true" && hasProdBuild);
+  console.log(`Starting Next.js ${useProdStart ? "production" : "dev"} server at ${baseURL}...`);
 
   let server;
   try {
-    server = await startNextDev(port);
+    server = await startNextServer(port, useProdStart);
     console.log(`Next.js ready at ${baseURL}. Running Playwright...`);
     const code = await runPlaywright(baseURL);
     await stopServer(server);

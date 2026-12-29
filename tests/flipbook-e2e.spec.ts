@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 
 test('3D Studio Hub (PBR models, Achievements, Journey & Notes, and Book entry)', async ({ page }) => {
+  // Full 3D PBR room + 3 hand-pickup transitions + 3 screenshots needs headroom on 2-vCPU CI SwiftShader
+  test.setTimeout(120_000);
   const errors: string[] = [];
   const failedAssets: string[] = [];
   page.on('pageerror', err => errors.push(err.message));

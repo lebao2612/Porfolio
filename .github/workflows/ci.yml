@@ -40,4 +40,6 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run Playwright E2E suite
+        env:
+          PLAYWRIGHT_USE_START: "1"
         run: npm run test:e2e

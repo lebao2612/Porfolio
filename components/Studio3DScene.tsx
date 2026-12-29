@@ -337,7 +337,7 @@ export default function Studio3DScene({
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
     renderer.setPixelRatio(
-      isSoftwareWebGL ? 0.5 : Math.min(window.devicePixelRatio || 1, 2)
+      isSoftwareWebGL ? 0.45 : Math.min(window.devicePixelRatio || 1, 2)
     );
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
@@ -1233,7 +1233,7 @@ export default function Studio3DScene({
           } else {
             isLoopRunning = false;
           }
-      }, 420);
+      }, 480);
 } else {
   rafId = window.requestAnimationFrame(animate);
 }
